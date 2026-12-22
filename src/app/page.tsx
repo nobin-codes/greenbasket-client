@@ -1,6 +1,7 @@
-
+﻿
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
@@ -20,6 +21,8 @@ import {
   Check,
   RefreshCw,
 } from "lucide-react";
+
+const MotionLink = motion.create(Link);
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -190,7 +193,10 @@ export default function Home() {
           productResponse.json(),
         ]);
 
-        if (categoryPayload.success === false || productPayload.success === false) {
+        if (
+          categoryPayload.success === false ||
+          productPayload.success === false
+        ) {
           throw new Error("The catalogue is temporarily unavailable.");
         }
 
@@ -260,7 +266,7 @@ export default function Home() {
       {/* Navigation */}
       <header className="sticky top-0 z-50 border-b border-[#203d30]/[0.07] bg-[#fbfaf6]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-14">
-          <a href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#203d30] text-[#d7e7b2]">
               <Leaf size={21} strokeWidth={2.2} />
             </div>
@@ -272,45 +278,68 @@ export default function Home() {
                 FRESHNESS DELIVERED
               </span>
             </div>
-          </a>
+          </Link>
 
           <nav className="hidden items-center gap-9 md:flex">
-            <a href="/" className="text-sm font-semibold text-[#203d30]">
+            <Link href="/" className="text-sm font-semibold text-[#203d30]">
               Home
-            </a>
-            <a href="#categories" className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]">
+            </Link>
+            <a
+              href="#categories"
+              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
+            >
               Categories
             </a>
-            <a href="/shop" className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]">
+            <Link
+              href="/shop"
+              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
+            >
               Shop
-            </a>
-            <a href="#about" className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]">
+            </Link>
+            <a
+              href="#about"
+              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
+            >
               About us
             </a>
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <a href="/login" className="rounded-full px-5 py-3 text-sm font-semibold transition hover:bg-[#203d30]/5">
+            <Link
+              href="/login"
+              className="rounded-full px-5 py-3 text-sm font-semibold transition hover:bg-[#203d30]/5"
+            >
               Sign in
-            </a>
-            <a href="/register" className="flex items-center gap-2 rounded-full bg-[#203d30] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#315541]">
+            </Link>
+            <Link
+              href="/register"
+              className="flex items-center gap-2 rounded-full bg-[#203d30] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#315541]"
+            >
               Get started <ArrowUpRight size={16} />
-            </a>
-            <a href="/cart" aria-label="Shopping cart" className="relative ml-1 flex h-11 w-11 items-center justify-center rounded-full border border-[#203d30]/10 transition hover:bg-[#e9eddf]">
+            </Link>
+            <Link
+              href="/cart"
+              aria-label="Shopping cart"
+              className="relative ml-1 flex h-11 w-11 items-center justify-center rounded-full border border-[#203d30]/10 transition hover:bg-[#e9eddf]"
+            >
               <ShoppingBag size={19} />
               <span className="absolute -right-1 -top-1 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-[#d88b5a] px-1 text-[10px] font-bold text-white">
                 {cartCount}
               </span>
-            </a>
+            </Link>
           </div>
 
           <div className="flex items-center gap-3 md:hidden">
-            <a href="/cart" aria-label="Shopping cart" className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#203d30]/10">
+            <Link
+              href="/cart"
+              aria-label="Shopping cart"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#203d30]/10"
+            >
               <ShoppingBag size={18} />
               <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#d88b5a] px-1 text-[10px] font-bold text-white">
                 {cartCount}
               </span>
-            </a>
+            </Link>
             <button
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label="Toggle navigation"
@@ -324,13 +353,31 @@ export default function Home() {
         {menuOpen && (
           <div className="border-t border-[#203d30]/10 bg-[#fbfaf6] px-6 py-5 md:hidden">
             <nav className="flex flex-col gap-5 text-sm font-medium">
-              <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-              <a href="#categories" onClick={() => setMenuOpen(false)}>Categories</a>
-              <a href="/shop" onClick={() => setMenuOpen(false)}>Shop</a>
-              <a href="#about" onClick={() => setMenuOpen(false)}>About us</a>
+              <Link href="/" onClick={() => setMenuOpen(false)}>
+                Home
+              </Link>
+              <a href="#categories" onClick={() => setMenuOpen(false)}>
+                Categories
+              </a>
+              <Link href="/shop" onClick={() => setMenuOpen(false)}>
+                Shop
+              </Link>
+              <a href="#about" onClick={() => setMenuOpen(false)}>
+                About us
+              </a>
               <div className="flex gap-3 border-t border-[#203d30]/10 pt-4">
-                <a href="/login" className="flex-1 rounded-full border border-[#203d30]/20 py-3 text-center">Sign in</a>
-                <a href="/register" className="flex-1 rounded-full bg-[#203d30] py-3 text-center text-white">Get started</a>
+                <Link
+                  href="/login"
+                  className="flex-1 rounded-full border border-[#203d30]/20 py-3 text-center"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/register"
+                  className="flex-1 rounded-full bg-[#203d30] py-3 text-center text-white"
+                >
+                  Get started
+                </Link>
               </div>
             </nav>
           </div>
@@ -382,10 +429,16 @@ export default function Home() {
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-4">
-                <a href="/shop" className="group inline-flex items-center gap-3 rounded-full bg-[#203d30] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[#203d30]/10 transition hover:-translate-y-1 hover:bg-[#315541]">
+                <Link
+                  href="/shop"
+                  className="group inline-flex items-center gap-3 rounded-full bg-[#203d30] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[#203d30]/10 transition hover:-translate-y-1 hover:bg-[#315541]"
+                >
                   Explore the shop
-                  <ArrowRight size={17} className="transition group-hover:translate-x-1" />
-                </a>
+                  <ArrowRight
+                    size={17}
+                    className="transition group-hover:translate-x-1"
+                  />
+                </Link>
                 <div className="flex items-center gap-2 text-xs font-medium text-[#526b45]">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/70">
                     <Leaf size={15} />
@@ -404,7 +457,9 @@ export default function Home() {
                     <div
                       key={photo}
                       className="h-9 w-9 rounded-full border-[3px] border-[#e8eddf] bg-cover bg-center"
-                      style={{ backgroundImage: `url(https://images.unsplash.com/${photo}?w=100&q=80)` }}
+                      style={{
+                        backgroundImage: `url(https://images.unsplash.com/${photo}?w=100&q=80)`,
+                      }}
                     />
                   ))}
                 </div>
@@ -413,9 +468,13 @@ export default function Home() {
                     {[1, 2, 3, 4, 5].map((item) => (
                       <Star key={item} size={12} fill="currentColor" />
                     ))}
-                    <span className="ml-1 text-xs font-bold text-[#203d30]">4.9/5</span>
+                    <span className="ml-1 text-xs font-bold text-[#203d30]">
+                      4.9/5
+                    </span>
                   </div>
-                  <p className="mt-0.5 text-[10px] text-[#687663]">Made for everyday goodness</p>
+                  <p className="mt-0.5 text-[10px] text-[#687663]">
+                    Made for everyday goodness
+                  </p>
                 </div>
               </div>
             </motion.div>
@@ -430,7 +489,9 @@ export default function Home() {
                 aria-label={`Show slide ${index + 1}`}
                 aria-current={activeSlide === index ? "true" : undefined}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  activeSlide === index ? "w-10 bg-[#203d30]" : "w-5 bg-[#203d30]/25 hover:bg-[#203d30]/50"
+                  activeSlide === index
+                    ? "w-10 bg-[#203d30]"
+                    : "w-5 bg-[#203d30]/25 hover:bg-[#203d30]/50"
                 }`}
               />
             ))}
@@ -444,8 +505,12 @@ export default function Home() {
               <Leaf size={17} />
             </span>
             <div>
-              <p className="text-[10px] font-bold text-[#203d30]">Picked with care</p>
-              <p className="text-[9px] text-[#7d8877]">Freshness in every basket</p>
+              <p className="text-[10px] font-bold text-[#203d30]">
+                Picked with care
+              </p>
+              <p className="text-[9px] text-[#7d8877]">
+                Freshness in every basket
+              </p>
             </div>
           </div>
         </div>
@@ -458,33 +523,56 @@ export default function Home() {
             ["04", "Careful delivery"],
           ].map(([number, label]) => (
             <div key={number} className="flex items-center gap-3">
-              <span className="font-serif text-lg italic text-[#9ba87c]">{number}</span>
-              <span className="text-xs font-semibold text-[#52614f]">{label}</span>
+              <span className="font-serif text-lg italic text-[#9ba87c]">
+                {number}
+              </span>
+              <span className="text-xs font-semibold text-[#52614f]">
+                {label}
+              </span>
             </div>
           ))}
         </div>
       </section>
 
       {/* Categories */}
-      <section id="categories" className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-14 lg:py-16">
+      <section
+        id="categories"
+        className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-14 lg:py-16"
+      >
         <div className="mb-9 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">A WORLD OF FRESHNESS</p>
+            <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">
+              A WORLD OF FRESHNESS
+            </p>
             <h2 className="text-3xl font-semibold tracking-[-1.2px] sm:text-[40px]">
               Shop by{" "}
-              <span className="font-serif font-normal italic text-[#8a9d5c]">category.</span>
+              <span className="font-serif font-normal italic text-[#8a9d5c]">
+                category.
+              </span>
             </h2>
-            <p className="mt-3 text-sm text-[#7c8276]">The good stuff, all in one place.</p>
+            <p className="mt-3 text-sm text-[#7c8276]">
+              The good stuff, all in one place.
+            </p>
           </div>
-          <a href="/shop" className="group flex items-center gap-2 pb-1 text-xs font-bold text-[#526b45]">
-            Browse all <ArrowUpRight size={16} className="transition group-hover:translate-x-1 group-hover:-translate-y-1" />
-          </a>
+          <Link
+            href="/shop"
+            className="group flex items-center gap-2 pb-1 text-xs font-bold text-[#526b45]"
+          >
+            Browse all{" "}
+            <ArrowUpRight
+              size={16}
+              className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
+            />
+          </Link>
         </div>
 
         {loading ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
             {[1, 2, 3, 4].map((item) => (
-              <div key={item} className="overflow-hidden rounded-[20px] border border-[#203d30]/[0.06] bg-white">
+              <div
+                key={item}
+                className="overflow-hidden rounded-[20px] border border-[#203d30]/[0.06] bg-white"
+              >
                 <div className="aspect-[1.12/1] animate-pulse bg-[#e9eddf]" />
                 <div className="space-y-3 p-5">
                   <div className="h-4 w-3/4 animate-pulse rounded bg-[#e9eddf]" />
@@ -496,7 +584,7 @@ export default function Home() {
         ) : featuredCategories.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
             {featuredCategories.map((category, index) => (
-              <motion.a
+              <MotionLink
                 key={category._id}
                 href={`/shop?category=${encodeURIComponent(category.slug)}`}
                 initial="hidden"
@@ -506,11 +594,19 @@ export default function Home() {
                 transition={{ delay: index * 0.08, duration: 0.5 }}
                 className="group overflow-hidden rounded-[20px] border border-[#203d30]/[0.06] bg-white transition hover:-translate-y-1 hover:shadow-xl hover:shadow-[#203d30]/[0.06]"
               >
-                <div className="relative aspect-[1.12/1] overflow-hidden" style={{ backgroundColor: categoryColors[index % categoryColors.length] }}>
+                <div
+                  className="relative aspect-[1.12/1] overflow-hidden"
+                  style={{
+                    backgroundColor:
+                      categoryColors[index % categoryColors.length],
+                  }}
+                >
                   {category.image ? (
                     <div
                       className="absolute inset-0 bg-cover bg-center transition duration-700 group-hover:scale-110"
-                      style={{ backgroundImage: `url("${category.image}")` }}
+                      style={{
+                        backgroundImage: `url("${category.image}")`,
+                      }}
                     />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center text-[#8a9d5c]">
@@ -522,43 +618,67 @@ export default function Home() {
                   </span>
                 </div>
                 <div className="p-4 sm:p-5">
-                  <h3 className="text-sm font-bold sm:text-base">{category.name}</h3>
+                  <h3 className="text-sm font-bold sm:text-base">
+                    {category.name}
+                  </h3>
                   <p className="mt-1 text-[11px] text-[#92988c]">
-                    {category.count} {category.count === 1 ? "product" : "products"}
+                    {category.count}{" "}
+                    {category.count === 1 ? "product" : "products"}
                   </p>
                 </div>
-              </motion.a>
+              </MotionLink>
             ))}
           </div>
         ) : (
           <div className="rounded-[20px] border border-dashed border-[#203d30]/20 bg-white p-10 text-center">
             <Leaf className="mx-auto text-[#8a9d5c]" size={30} />
             <p className="mt-4 font-semibold">No categories available yet</p>
-            <p className="mt-2 text-sm text-[#7c8276]">Please check back soon.</p>
+            <p className="mt-2 text-sm text-[#7c8276]">
+              Please check back soon.
+            </p>
           </div>
         )}
       </section>
 
       {/* Featured products */}
-      <section id="products" className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 lg:px-14 lg:py-20">
+      <section
+        id="products"
+        className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 lg:px-14 lg:py-20"
+      >
         <div className="mb-9 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">GOOD THINGS, HANDPICKED</p>
+            <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">
+              GOOD THINGS, HANDPICKED
+            </p>
             <h2 className="text-3xl font-semibold tracking-[-1.2px] sm:text-[40px]">
               Today&apos;s{" "}
-              <span className="font-serif font-normal italic text-[#8a9d5c]">fresh picks.</span>
+              <span className="font-serif font-normal italic text-[#8a9d5c]">
+                fresh picks.
+              </span>
             </h2>
-            <p className="mt-3 text-sm text-[#7c8276]">Everyday favourites, picked just for you.</p>
+            <p className="mt-3 text-sm text-[#7c8276]">
+              Everyday favourites, picked just for you.
+            </p>
           </div>
-          <a href="/shop" className="group flex items-center gap-2 pb-1 text-xs font-bold text-[#526b45]">
-            View all products <ArrowUpRight size={16} className="transition group-hover:translate-x-1 group-hover:-translate-y-1" />
-          </a>
+          <Link
+            href="/shop"
+            className="group flex items-center gap-2 pb-1 text-xs font-bold text-[#526b45]"
+          >
+            View all products{" "}
+            <ArrowUpRight
+              size={16}
+              className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
+            />
+          </Link>
         </div>
 
         {loading ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
             {[1, 2, 3, 4].map((item) => (
-              <div key={item} className="overflow-hidden rounded-[20px] border border-[#203d30]/[0.07] bg-white">
+              <div
+                key={item}
+                className="overflow-hidden rounded-[20px] border border-[#203d30]/[0.07] bg-white"
+              >
                 <div className="aspect-square animate-pulse bg-[#e9eddf]" />
                 <div className="space-y-3 p-5">
                   <div className="h-3 w-1/2 animate-pulse rounded bg-[#e9eddf]" />
@@ -571,7 +691,10 @@ export default function Home() {
         ) : featuredProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
             {featuredProducts.map((product, index) => {
-              const discountedPrice = getSalePrice(product.price, product.discount);
+              const discountedPrice = getSalePrice(
+                product.price,
+                product.discount,
+              );
               const isAdded = addedProducts.includes(product._id);
               const isOutOfStock = product.stock <= 0;
 
@@ -585,50 +708,75 @@ export default function Home() {
                   transition={{ delay: index * 0.08, duration: 0.45 }}
                   className="group overflow-hidden rounded-[20px] border border-[#203d30]/[0.07] bg-white transition hover:-translate-y-1 hover:shadow-xl hover:shadow-[#203d30]/[0.06]"
                 >
-                  <a href={`/shop/${product.slug}`} className="relative block aspect-square overflow-hidden bg-[#f0f0e9]">
-                    {product.image ? (
-                      <div
-                        className="absolute inset-0 bg-cover bg-center transition duration-700 group-hover:scale-105"
-                        style={{ backgroundImage: `url("${product.image}")` }}
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center text-[#8a9d5c]">
-                        <ShoppingBag size={48} strokeWidth={1.2} />
-                      </div>
-                    )}
-                    <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[9px] font-bold text-[#526b45] shadow-sm">
-                      {product.discount > 0 ? `${product.discount}% OFF` : "Fresh pick"}
-                    </span>
-                    {isOutOfStock && (
-                      <span className="absolute bottom-3 left-3 rounded-full bg-[#203d30]/90 px-3 py-1.5 text-[9px] font-bold text-white">
-                        Out of stock
+                  <div className="relative aspect-square overflow-hidden bg-[#f0f0e9]">
+                    <Link
+                      href={`/shop/${product.slug}`}
+                      aria-label={`View ${product.name}`}
+                      className="absolute inset-0 block overflow-hidden"
+                    >
+                      {product.image ? (
+                        <div
+                          className="absolute inset-0 bg-cover bg-center transition duration-700 group-hover:scale-105"
+                          style={{
+                            backgroundImage: `url("${product.image}")`,
+                          }}
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center text-[#8a9d5c]">
+                          <ShoppingBag size={48} strokeWidth={1.2} />
+                        </div>
+                      )}
+
+                      <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[9px] font-bold text-[#526b45] shadow-sm">
+                        {product.discount > 0
+                          ? `${product.discount}% OFF`
+                          : "Fresh pick"}
                       </span>
-                    )}
+
+                      {isOutOfStock && (
+                        <span className="absolute bottom-3 left-3 rounded-full bg-[#203d30]/90 px-3 py-1.5 text-[9px] font-bold text-white">
+                          Out of stock
+                        </span>
+                      )}
+                    </Link>
+
                     <button
                       type="button"
-                      onClick={(event) => event.preventDefault()}
-                      aria-label={`Wishlist ${product.name}`}
-                      className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#66715d] shadow-sm transition hover:bg-[#203d30] hover:text-white"
+                      aria-label={`Add ${product.name} to wishlist`}
+                      onClick={() => {
+                        // Wishlist functionality will be connected later.
+                      }}
+                      className="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#66715d] shadow-sm transition hover:bg-[#203d30] hover:text-white"
                     >
                       <Heart size={16} />
                     </button>
-                  </a>
+                  </div>
 
                   <div className="p-3.5 sm:p-5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#98a08e]">
                         {getCategoryName(product.category)}
                       </span>
-                      <span className={`shrink-0 text-[9px] font-semibold ${isOutOfStock ? "text-[#c16e55]" : "text-[#718654]"}`}>
+                      <span
+                        className={`shrink-0 text-[9px] font-semibold ${
+                          isOutOfStock
+                            ? "text-[#c16e55]"
+                            : "text-[#718654]"
+                        }`}
+                      >
                         {isOutOfStock ? "Unavailable" : "In stock"}
                       </span>
                     </div>
-                    <a href={`/shop/${product.slug}`}>
-                      <h3 className="mt-2 line-clamp-2 min-h-10 text-sm font-bold text-[#293e30] sm:text-base">
+
+                    <Link href={`/shop/${product.slug}`}>
+                      <h3 className="mt-2 line-clamp-2 min-h-10 text-sm font-bold text-[#293e30] transition hover:text-[#718654] sm:text-base">
                         {product.name}
                       </h3>
-                    </a>
-                    <p className="mt-1 text-[10px] text-[#9a9e94]">{product.unit}</p>
+                    </Link>
+
+                    <p className="mt-1 text-[10px] text-[#9a9e94]">
+                      {product.unit}
+                    </p>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -641,6 +789,7 @@ export default function Home() {
                           </span>
                         )}
                       </div>
+
                       <button
                         type="button"
                         onClick={() => addToCart(product._id)}
@@ -660,16 +809,23 @@ export default function Home() {
           <div className="rounded-[20px] border border-dashed border-[#203d30]/20 bg-white p-10 text-center">
             <ShoppingBag className="mx-auto text-[#8a9d5c]" size={32} />
             <p className="mt-4 font-semibold">No products available yet</p>
-            <p className="mt-2 text-sm text-[#7c8276]">New fresh picks will appear here soon.</p>
-            <a href="/shop" className="mt-5 inline-flex rounded-full bg-[#203d30] px-5 py-3 text-xs font-semibold text-white">
+            <p className="mt-2 text-sm text-[#7c8276]">
+              New fresh picks will appear here soon.
+            </p>
+            <Link
+              href="/shop"
+              className="mt-5 inline-flex rounded-full bg-[#203d30] px-5 py-3 text-xs font-semibold text-white"
+            >
               Explore the shop
-            </a>
+            </Link>
           </div>
         )}
 
         {loadError && (
           <div className="mt-6 flex flex-col items-center gap-3 rounded-[18px] border border-[#d88b5a]/25 bg-[#fff8f1] p-5 text-center">
-            <p className="text-sm font-semibold text-[#8a5938]">{loadError}</p>
+            <p className="text-sm font-semibold text-[#8a5938]">
+              {loadError}
+            </p>
             <button
               type="button"
               onClick={retryCatalogue}
@@ -686,23 +842,34 @@ export default function Home() {
         <div className="relative overflow-hidden rounded-[26px] bg-[#263f31]">
           <div className="absolute -right-20 -top-40 h-[440px] w-[440px] rounded-full border border-white/10" />
           <div className="absolute -right-5 -top-24 h-[300px] w-[300px] rounded-full border border-white/10" />
+
           <div className="grid items-center lg:grid-cols-[1fr_0.8fr]">
             <div className="relative z-10 px-7 py-12 sm:px-12 sm:py-16 lg:px-16">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#d6e5b1]/15 px-4 py-2 text-[10px] font-bold tracking-[0.15em] text-[#d6e5b1]">
                 <Sparkles size={13} /> A LITTLE SOMETHING EXTRA
               </span>
+
               <h2 className="mt-7 max-w-[520px] text-4xl font-semibold leading-[1.12] tracking-[-1.5px] text-white sm:text-5xl">
                 Make room for
                 <br />
-                <span className="font-serif font-normal italic text-[#d6e5b1]">more goodness.</span>
+                <span className="font-serif font-normal italic text-[#d6e5b1]">
+                  more goodness.
+                </span>
               </h2>
+
               <p className="mt-5 max-w-[390px] text-sm leading-7 text-white/65">
-                Discover special offers on everyday essentials. A fuller basket doesn&apos;t have to mean a bigger bill.
+                Discover special offers on everyday essentials. A fuller
+                basket doesn&apos;t have to mean a bigger bill.
               </p>
-              <a href="/shop" className="mt-8 inline-flex items-center gap-3 rounded-full bg-[#d6e5b1] px-7 py-4 text-sm font-bold text-[#203d30] transition hover:-translate-y-1 hover:bg-white">
+
+              <Link
+                href="/shop"
+                className="mt-8 inline-flex items-center gap-3 rounded-full bg-[#d6e5b1] px-7 py-4 text-sm font-bold text-[#203d30] transition hover:-translate-y-1 hover:bg-white"
+              >
                 Shop special offers <ArrowRight size={17} />
-              </a>
+              </Link>
             </div>
+
             <div className="relative hidden h-full min-h-[360px] lg:block">
               <div
                 className="absolute inset-0 bg-cover bg-center"
@@ -712,8 +879,12 @@ export default function Home() {
                 }}
               />
               <div className="absolute bottom-9 right-10 rounded-2xl border border-white/20 bg-white/10 px-5 py-4 backdrop-blur-md">
-                <p className="text-[10px] font-semibold tracking-[0.12em] text-white/65">GOOD DEALS, GOOD DAYS</p>
-                <p className="mt-1 font-serif text-2xl italic text-[#d6e5b1]">Every little helps.</p>
+                <p className="text-[10px] font-semibold tracking-[0.12em] text-white/65">
+                  GOOD DEALS, GOOD DAYS
+                </p>
+                <p className="mt-1 font-serif text-2xl italic text-[#d6e5b1]">
+                  Every little helps.
+                </p>
               </div>
             </div>
           </div>
@@ -721,15 +892,23 @@ export default function Home() {
       </section>
 
       {/* Benefits */}
-      <section id="about" className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-14 lg:py-24">
+      <section
+        id="about"
+        className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-14 lg:py-24"
+      >
         <div className="mx-auto mb-12 max-w-[590px] text-center">
-          <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">THE GREENBASKET PROMISE</p>
+          <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[#8a9d5c]">
+            THE GREENBASKET PROMISE
+          </p>
           <h2 className="text-3xl font-semibold tracking-[-1.3px] sm:text-[42px]">
             Good food.{" "}
-            <span className="font-serif font-normal italic text-[#8a9d5c]">Good choices.</span>
+            <span className="font-serif font-normal italic text-[#8a9d5c]">
+              Good choices.
+            </span>
           </h2>
           <p className="mt-4 text-sm leading-7 text-[#7c8276]">
-            We believe shopping for everyday essentials should feel simple, thoughtful and a little more rewarding.
+            We believe shopping for everyday essentials should feel simple,
+            thoughtful and a little more rewarding.
           </p>
         </div>
 
@@ -750,8 +929,12 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf1e5] text-[#627b4e]">
                   <Icon size={22} strokeWidth={1.7} />
                 </div>
-                <h3 className="mt-6 text-base font-bold">{benefit.title}</h3>
-                <p className="mt-2 text-xs leading-6 text-[#82897d]">{benefit.description}</p>
+                <h3 className="mt-6 text-base font-bold">
+                  {benefit.title}
+                </h3>
+                <p className="mt-2 text-xs leading-6 text-[#82897d]">
+                  {benefit.description}
+                </p>
               </motion.div>
             );
           })}
@@ -768,11 +951,15 @@ export default function Home() {
             Your next good meal starts here.
           </h2>
           <p className="mx-auto mt-3 max-w-[440px] text-sm leading-7 text-[#75806f]">
-            Fill your basket with fresh finds and everyday favourites. Let&apos;s make every meal a little better.
+            Fill your basket with fresh finds and everyday favourites. Let&apos;s
+            make every meal a little better.
           </p>
-          <a href="/shop" className="mt-7 inline-flex items-center gap-3 rounded-full bg-[#203d30] px-7 py-4 text-sm font-semibold text-white transition hover:-translate-y-1 hover:bg-[#315541]">
+          <Link
+            href="/shop"
+            className="mt-7 inline-flex items-center gap-3 rounded-full bg-[#203d30] px-7 py-4 text-sm font-semibold text-white transition hover:-translate-y-1 hover:bg-[#315541]"
+          >
             Start shopping <ArrowRight size={17} />
-          </a>
+          </Link>
         </div>
       </section>
 
@@ -780,49 +967,89 @@ export default function Home() {
       <footer className="bg-[#203d30] text-white">
         <div className="mx-auto grid max-w-[1440px] gap-12 px-6 py-14 sm:px-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-14 lg:py-16">
           <div>
-            <a href="/" className="inline-flex items-center gap-2.5">
+            <Link href="/" className="inline-flex items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d6e5b1] text-[#203d30]">
                 <Leaf size={21} />
               </div>
               <span className="text-[22px] font-bold tracking-[-1.2px]">
                 green<span className="text-[#d6e5b1]">basket.</span>
               </span>
-            </a>
+            </Link>
+
             <p className="mt-5 max-w-[280px] text-xs leading-7 text-white/55">
-              A fresher way to shop for the things you love. Good food, thoughtful choices and everyday goodness.
+              A fresher way to shop for the things you love. Good food,
+              thoughtful choices and everyday goodness.
             </p>
+
             <div className="mt-6 flex gap-3">
-              <a href="#" aria-label="Instagram" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10">IG</a>
-              <a href="#" aria-label="Facebook" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10">f</a>
+              <a
+                href="#"
+                aria-label="Instagram"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10"
+              >
+                IG
+              </a>
+              <a
+                href="#"
+                aria-label="Facebook"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10"
+              >
+                f
+              </a>
             </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">EXPLORE</h3>
+            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
+              EXPLORE
+            </h3>
             <div className="mt-6 flex flex-col gap-4 text-xs text-white/60">
-              <a href="/" className="transition hover:text-white">Home</a>
-              <a href="/shop" className="transition hover:text-white">Shop all</a>
-              <a href="#categories" className="transition hover:text-white">Categories</a>
-              <a href="#about" className="transition hover:text-white">About us</a>
+              <Link href="/" className="transition hover:text-white">
+                Home
+              </Link>
+              <Link href="/shop" className="transition hover:text-white">
+                Shop all
+              </Link>
+              <a href="#categories" className="transition hover:text-white">
+                Categories
+              </a>
+              <a href="#about" className="transition hover:text-white">
+                About us
+              </a>
             </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">YOUR ACCOUNT</h3>
+            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
+              YOUR ACCOUNT
+            </h3>
             <div className="mt-6 flex flex-col gap-4 text-xs text-white/60">
-              <a href="/login" className="transition hover:text-white">Sign in</a>
-              <a href="/register" className="transition hover:text-white">Create account</a>
-              <a href="/cart" className="transition hover:text-white">Your basket</a>
-              <a href="/orders" className="transition hover:text-white">Track an order</a>
+              <Link href="/login" className="transition hover:text-white">
+                Sign in
+              </Link>
+              <Link href="/register" className="transition hover:text-white">
+                Create account
+              </Link>
+              <Link href="/cart" className="transition hover:text-white">
+                Your basket
+              </Link>
+              <Link href="/orders" className="transition hover:text-white">
+                Track an order
+              </Link>
             </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">NEED A HAND?</h3>
+            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
+              NEED A HAND?
+            </h3>
             <p className="mt-6 text-xs leading-6 text-white/60">
               We&apos;re here to make your shopping experience easier.
             </p>
-            <a href="mailto:hello@greenbasket.com" className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#d6e5b1] hover:text-white">
+            <a
+              href="mailto:hello@greenbasket.com"
+              className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#d6e5b1] hover:text-white"
+            >
               hello@greenbasket.com <ArrowUpRight size={14} />
             </a>
           </div>
