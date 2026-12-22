@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -135,10 +135,55 @@ const reveal = {
   visible: { opacity: 1, y: 0 },
 };
 
+const heroSlides = [
+  {
+    eyebrow: "GOOD FOOD. GOOD MOOD.",
+    heading: "Eat fresh.",
+    accent: "Live well.",
+    ending: "Every day.",
+    description:
+      "From the farm to your table, find the freshest everyday essentials and a little more goodness in every basket.",
+    image:
+      "https://images.unsplash.com/photo-1542838132-92c53300491e?w=1800&q=90",
+    note: "Fresh picks, happy days",
+  },
+  {
+    eyebrow: "A FRESHER WAY TO SHOP",
+    heading: "Good food.",
+    accent: "Better days.",
+    ending: "Start here.",
+    description:
+      "Discover fresh fruits, vegetables and everyday essentials, carefully selected to make every meal better.",
+    image:
+      "https://images.unsplash.com/photo-1540420773420-3366772f4999?w=1800&q=90",
+    note: "Quality in every basket",
+  },
+  {
+    eyebrow: "EVERYDAY GOODNESS",
+    heading: "Fill your",
+    accent: "basket with",
+    ending: "goodness.",
+    description:
+      "Your everyday grocery favourites, great value and convenient delivery, all in one place.",
+    image:
+      "https://images.unsplash.com/photo-1543168256-418811576931?w=1800&q=90",
+    note: "More goodness, less hassle",
+  },
+];
+
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [addedProducts, setAddedProducts] = useState<number[]>([]);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setActiveSlide((current) => (current + 1) % heroSlides.length);
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, []);
 
   function addToCart(id: number) {
     if (addedProducts.includes(id)) return;
@@ -275,63 +320,51 @@ export default function Home() {
         )}
       </header>
 
-      {/* Hero */}
+      {/* Hero carousel */}
       <section className="mx-auto max-w-[1440px] px-5 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-14 lg:pb-24">
         <div className="relative min-h-[550px] overflow-hidden rounded-[28px] bg-[#e8eddf] sm:min-h-[590px] lg:min-h-[620px]">
-          <div
+          <motion.div
+            key={activeSlide}
+            initial={{ opacity: 0, scale: 1.035 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.9, ease: "easeOut" }}
             className="absolute inset-0 bg-cover bg-center"
             style={{
-              backgroundImage:
-                "linear-gradient(90deg, rgba(232,237,223,0.99) 0%, rgba(232,237,223,0.94) 39%, rgba(232,237,223,0.2) 75%), url('https://images.unsplash.com/photo-1542838132-92c53300491e?w=1800&q=90')",
+              backgroundImage: `linear-gradient(90deg, rgba(232,237,223,0.99) 0%, rgba(232,237,223,0.94) 39%, rgba(232,237,223,0.2) 75%), url('${heroSlides[activeSlide].image}')`,
             }}
           />
+
           <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full border border-[#203d30]/10" />
           <div className="absolute -left-12 -top-12 h-48 w-48 rounded-full border border-[#203d30]/10" />
 
           <div className="relative z-10 flex min-h-[550px] items-center px-7 py-14 sm:min-h-[590px] sm:px-12 lg:min-h-[620px] lg:px-20">
             <motion.div
-              initial="hidden"
-              animate="visible"
-              variants={{
-                hidden: {},
-                visible: { transition: { staggerChildren: 0.13 } },
-              }}
+              key={`content-${activeSlide}`}
+              initial={{ opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, ease: "easeOut" }}
               className="max-w-[570px]"
             >
-              <motion.div
-                variants={reveal}
-                className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#203d30]/15 bg-white/60 px-4 py-2 text-[10px] font-bold tracking-[0.17em] text-[#526b45] backdrop-blur-sm sm:text-xs"
-              >
+              <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#203d30]/15 bg-white/60 px-4 py-2 text-[10px] font-bold tracking-[0.17em] text-[#526b45] backdrop-blur-sm sm:text-xs">
                 <Sparkles size={14} />
-                GOOD FOOD. GOOD MOOD.
-              </motion.div>
+                {heroSlides[activeSlide].eyebrow}
+              </div>
 
-              <motion.h1
-                variants={reveal}
-                className="text-[48px] font-semibold leading-[1.04] tracking-[-2.8px] text-[#203d30] sm:text-6xl lg:text-[76px]"
-              >
-                Eat fresh.
+              <h1 className="text-[48px] font-semibold leading-[1.04] tracking-[-2.8px] text-[#203d30] sm:text-6xl lg:text-[76px]">
+                {heroSlides[activeSlide].heading}
                 <br />
-                Live{" "}
                 <span className="font-serif font-normal italic text-[#8a9d5c]">
-                  well.
+                  {heroSlides[activeSlide].accent}
                 </span>
                 <br />
-                Every day.
-              </motion.h1>
+                {heroSlides[activeSlide].ending}
+              </h1>
 
-              <motion.p
-                variants={reveal}
-                className="mt-6 max-w-[410px] text-sm leading-7 text-[#5e6d5a] sm:text-base sm:leading-8"
-              >
-                From the farm to your table, find the freshest everyday
-                essentials and a little more goodness in every basket.
-              </motion.p>
+              <p className="mt-6 max-w-[410px] text-sm leading-7 text-[#5e6d5a] sm:text-base sm:leading-8">
+                {heroSlides[activeSlide].description}
+              </p>
 
-              <motion.div
-                variants={reveal}
-                className="mt-9 flex flex-wrap items-center gap-4"
-              >
+              <div className="mt-9 flex flex-wrap items-center gap-4">
                 <a
                   href="#products"
                   className="group inline-flex items-center gap-3 rounded-full bg-[#203d30] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[#203d30]/10 transition hover:-translate-y-1 hover:bg-[#315541]"
@@ -346,14 +379,11 @@ export default function Home() {
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/70">
                     <Leaf size={15} />
                   </span>
-                  Fresh picks, happy days
+                  {heroSlides[activeSlide].note}
                 </div>
-              </motion.div>
+              </div>
 
-              <motion.div
-                variants={reveal}
-                className="mt-12 flex items-center gap-5"
-              >
+              <div className="mt-12 flex items-center gap-5">
                 <div className="flex -space-x-3">
                   {[
                     "photo-1534528741775-53994a69daeb",
@@ -382,8 +412,29 @@ export default function Home() {
                     Made for everyday goodness
                   </p>
                 </div>
-              </motion.div>
+              </div>
             </motion.div>
+          </div>
+
+          {/* Slide controls */}
+          <div className="absolute bottom-7 left-7 z-20 flex items-center gap-2 sm:left-12 lg:left-20">
+            {heroSlides.map((slide, index) => (
+              <button
+                key={slide.eyebrow}
+                type="button"
+                onClick={() => setActiveSlide(index)}
+                aria-label={`Show slide ${index + 1}`}
+                aria-current={activeSlide === index ? "true" : undefined}
+                className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#203d30] ${
+                  activeSlide === index
+                    ? "w-10 bg-[#203d30]"
+                    : "w-5 bg-[#203d30]/25 hover:bg-[#203d30]/50"
+                }`}
+              />
+            ))}
+            <span className="ml-2 text-[10px] font-semibold tracking-widest text-[#526b45]">
+              0{activeSlide + 1} / 03
+            </span>
           </div>
 
           <div className="absolute bottom-7 right-8 hidden items-center gap-3 rounded-full border border-white/60 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-md lg:flex">
