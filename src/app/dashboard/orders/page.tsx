@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import Link from "next/link";
@@ -18,6 +17,7 @@ import {
   ShoppingBag,
   Truck,
   X,
+  XCircle,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -80,6 +80,9 @@ export default function MyOrdersPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [cancellingId, setCancellingId] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const [cancelSuccess, setCancelSuccess] = useState("");
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -114,6 +117,63 @@ export default function MyOrdersPage() {
 
     return () => window.clearTimeout(timer);
   }, [loadOrders]);
+
+  const cancelOrder = async (order: Order) => {
+    if (order.status !== "pending" || order.paymentStatus !== "unpaid") {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this order? This action cannot be undone.",
+    );
+
+    if (!confirmed) return;
+
+    setCancellingId(order._id);
+    setCancelError("");
+    setCancelSuccess("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/orders/${order._id}/cancel`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to cancel this order.");
+      }
+
+      const updatedOrder: Order = result.data
+        ? result.data
+        : { ...order, status: "cancelled" };
+
+      setOrders((currentOrders) =>
+        currentOrders.map((item) =>
+          item._id === order._id ? updatedOrder : item,
+        ),
+      );
+
+      setSelectedOrder((current) =>
+        current?._id === order._id ? updatedOrder : current,
+      );
+
+      setCancelSuccess("Your order has been cancelled successfully.");
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : "Something went wrong.",
+      );
+    } finally {
+      setCancellingId("");
+    }
+  };
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
@@ -218,6 +278,34 @@ export default function MyOrdersPage() {
             );
           })}
         </div>
+
+        {cancelSuccess && (
+          <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800">
+            <CheckCircle2 size={18} />
+            {cancelSuccess}
+            <button
+              onClick={() => setCancelSuccess("")}
+              className="ml-auto text-emerald-700"
+              aria-label="Dismiss success message"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        )}
+
+        {cancelError && (
+          <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+            <XCircle size={18} />
+            {cancelError}
+            <button
+              onClick={() => setCancelError("")}
+              className="ml-auto"
+              aria-label="Dismiss error message"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        )}
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
@@ -363,6 +451,26 @@ export default function MyOrdersPage() {
                     </span>
                   )}
                 </div>
+
+                {order.status === "pending" &&
+                  order.paymentStatus === "unpaid" && (
+                    <div className="mt-5 border-t border-gray-100 pt-4">
+                      <button
+                        onClick={() => void cancelOrder(order)}
+                        disabled={cancellingId === order._id}
+                        className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {cancellingId === order._id ? (
+                          <RefreshCw size={15} className="animate-spin" />
+                        ) : (
+                          <XCircle size={16} />
+                        )}
+                        {cancellingId === order._id
+                          ? "Cancelling..."
+                          : "Cancel order"}
+                      </button>
+                    </div>
+                  )}
               </article>
             ))}
           </div>
@@ -447,6 +555,24 @@ export default function MyOrdersPage() {
                       })}
                     </div>
                   )}
+
+                  {selectedOrder.status === "pending" &&
+                    selectedOrder.paymentStatus === "unpaid" && (
+                      <button
+                        onClick={() => void cancelOrder(selectedOrder)}
+                        disabled={cancellingId === selectedOrder._id}
+                        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {cancellingId === selectedOrder._id ? (
+                          <RefreshCw size={16} className="animate-spin" />
+                        ) : (
+                          <XCircle size={16} />
+                        )}
+                        {cancellingId === selectedOrder._id
+                          ? "Cancelling..."
+                          : "Cancel this order"}
+                      </button>
+                    )}
                 </section>
 
                 <section className="border-t border-gray-100 pt-5">
