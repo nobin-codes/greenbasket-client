@@ -14,6 +14,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { AIGroceryAssistant } from "@/components/ai-grocery-assistant";
 
 const CART_KEY = "greenbasket-cart";
 
@@ -362,8 +363,12 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <Suspense fallback={<div className="h-[76px]" />}>
         <Navbar />
       </Suspense>
+
       <div className="flex-1">{children}</div>
+
       <Footer />
+
+      <AIGroceryAssistant />
     </>
   );
 }
