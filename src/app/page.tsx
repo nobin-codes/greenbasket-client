@@ -2,14 +2,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
   ShoppingBag,
-  Menu,
-  X,
   Leaf,
   Truck,
   ShieldCheck,
@@ -25,6 +23,8 @@ import {
 const MotionLink = motion.create(Link);
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const CART_KEY = "greenbasket-cart";
+const CART_EVENT = "greenbasket-cart-updated";
 
 type Category = {
   _id: string;
@@ -47,6 +47,20 @@ type Product = {
   discount: number;
   stock: number;
   store?: { name?: string } | string;
+};
+
+type CartItem = {
+  productId: string;
+  name: string;
+  slug: string;
+  image: string;
+  price: number;
+  originalPrice: number;
+  discount: number;
+  unit: string;
+  storeName: string;
+  quantity: number;
+  stock: number;
 };
 
 const categoryColors = [
@@ -74,12 +88,14 @@ const benefits = [
   {
     icon: ShieldCheck,
     title: "Secure shopping",
-    description: "Shop with confidence using safe and secure payment options.",
+    description:
+      "Shop with confidence using safe and secure payment options.",
   },
   {
     icon: Headphones,
     title: "Here to help",
-    description: "Friendly support whenever you need a hand with your order.",
+    description:
+      "Friendly support whenever you need a hand with your order.",
   },
 ];
 
@@ -124,6 +140,61 @@ const heroSlides = [
   },
 ];
 
+function readCart(): CartItem[] {
+  if (typeof window === "undefined") return [];
+
+  try {
+    const stored = localStorage.getItem(CART_KEY);
+    if (!stored) return [];
+
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter(
+      (item): item is CartItem =>
+        item !== null &&
+        typeof item === "object" &&
+        typeof item.productId === "string" &&
+        typeof item.quantity === "number" &&
+        Number.isFinite(item.quantity) &&
+        item.quantity > 0,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function getCartCount(): number {
+  return readCart().reduce((total, item) => total + item.quantity, 0);
+}
+
+function subscribeToCart(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener(CART_EVENT, callback);
+  window.addEventListener("storage", callback);
+
+  return () => {
+    window.removeEventListener(CART_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function notifyCartUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(CART_EVENT));
+  }
+}
+
+function saveCart(items: CartItem[]) {
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(items));
+    notifyCartUpdated();
+  } catch {
+    console.error("Unable to save the shopping cart.");
+  }
+}
+
 function getCategoryName(category: Product["category"]): string {
   if (!category) return "Groceries";
   if (typeof category === "string") return category;
@@ -136,6 +207,12 @@ function getCategoryId(category: Product["category"]): string {
   return category._id || "";
 }
 
+function getStoreName(store: Product["store"]): string {
+  if (!store) return "GreenBasket Store";
+  if (typeof store === "string") return "GreenBasket Store";
+  return store.name || "GreenBasket Store";
+}
+
 function formatPrice(value: number): string {
   return new Intl.NumberFormat("en-BD", {
     maximumFractionDigits: 2,
@@ -143,19 +220,24 @@ function formatPrice(value: number): string {
 }
 
 function getSalePrice(price: number, discount: number): number {
-  return Math.round(price * (1 - discount / 100));
+  const safeDiscount = Math.min(100, Math.max(0, discount || 0));
+  return Math.round(price * (1 - safeDiscount / 100));
 }
 
 export default function Home() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [cartCount, setCartCount] = useState(0);
-  const [addedProducts, setAddedProducts] = useState<string[]>([]);
   const [activeSlide, setActiveSlide] = useState(0);
-
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [addedProducts, setAddedProducts] = useState<string[]>([]);
+  const [retryKey, setRetryKey] = useState(0);
+
+  const cartCount = useSyncExternalStore(
+    subscribeToCart,
+    getCartCount,
+    () => 0,
+  );
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -185,7 +267,9 @@ export default function Home() {
         ]);
 
         if (!categoryResponse.ok || !productResponse.ok) {
-          throw new Error("We couldn't load the catalogue. Please try again.");
+          throw new Error(
+            "We couldn't load the catalogue. Please try again.",
+          );
         }
 
         const [categoryPayload, productPayload] = await Promise.all([
@@ -202,24 +286,26 @@ export default function Home() {
 
         const categoryList = Array.isArray(categoryPayload.data)
           ? categoryPayload.data
-          : Array.isArray(categoryPayload.results)
-            ? categoryPayload.results
-            : [];
+          : [];
 
         const productList = Array.isArray(productPayload.data)
           ? productPayload.data
           : [];
 
-        setCategories(categoryList);
-        setProducts(productList);
+        if (!controller.signal.aborted) {
+          setCategories(categoryList);
+          setProducts(productList);
+        }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
 
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Something went wrong while loading the catalogue.",
-        );
+        if (!controller.signal.aborted) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Something went wrong while loading the catalogue.",
+          );
+        }
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -230,17 +316,76 @@ export default function Home() {
     void loadCatalogue();
 
     return () => controller.abort();
-  }, []);
+  }, [retryKey]);
 
-  function addToCart(id: string) {
-    if (addedProducts.includes(id)) return;
+  function addToCart(product: Product) {
+    if (product.stock <= 0) return;
 
-    setCartCount((count) => count + 1);
-    setAddedProducts((current) => [...current, id]);
+    const cart = readCart();
+    const existingIndex = cart.findIndex(
+      (item) => item.productId === product._id,
+    );
+
+    const discountedPrice = getSalePrice(
+      product.price,
+      product.discount,
+    );
+
+    if (existingIndex >= 0) {
+      const existingItem = cart[existingIndex];
+
+      if (existingItem.quantity >= product.stock) return;
+
+      const updatedCart = [...cart];
+
+      updatedCart[existingIndex] = {
+        ...existingItem,
+        name: product.name,
+        slug: product.slug,
+        image: product.image || "",
+        price: discountedPrice,
+        originalPrice: product.price,
+        discount: product.discount,
+        unit: product.unit,
+        storeName: getStoreName(product.store),
+        quantity: existingItem.quantity + 1,
+        stock: product.stock,
+      };
+
+      saveCart(updatedCart);
+    } else {
+      const newItem: CartItem = {
+        productId: product._id,
+        name: product.name,
+        slug: product.slug,
+        image: product.image || "",
+        price: discountedPrice,
+        originalPrice: product.price,
+        discount: product.discount,
+        unit: product.unit,
+        storeName: getStoreName(product.store),
+        quantity: 1,
+        stock: product.stock,
+      };
+
+      saveCart([...cart, newItem]);
+    }
+
+    setAddedProducts((current) =>
+      current.includes(product._id)
+        ? current
+        : [...current, product._id],
+    );
+
+    window.setTimeout(() => {
+      setAddedProducts((current) =>
+        current.filter((id) => id !== product._id),
+      );
+    }, 900);
   }
 
   function retryCatalogue() {
-    window.location.reload();
+    setRetryKey((current) => current + 1);
   }
 
   const featuredProducts = products.slice(0, 4);
@@ -256,135 +401,12 @@ export default function Home() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#fbfaf6] text-[#203d30]">
-      {/* Announcement bar */}
       <div className="bg-[#203d30] px-4 py-2.5 text-center text-[11px] font-medium tracking-[0.12em] text-white sm:text-xs">
         A LITTLE FRESHNESS GOES A LONG WAY
         <span className="mx-2 text-[#c5d99a]">•</span>
         FREE DELIVERY ON YOUR FIRST ORDER
       </div>
 
-      {/* Navigation */}
-      <header className="sticky top-0 z-50 border-b border-[#203d30]/[0.07] bg-[#fbfaf6]/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-14">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#203d30] text-[#d7e7b2]">
-              <Leaf size={21} strokeWidth={2.2} />
-            </div>
-            <div>
-              <span className="block text-[22px] font-bold leading-none tracking-[-1.2px]">
-                green<span className="text-[#8b9e5b]">basket.</span>
-              </span>
-              <span className="mt-1 block text-[8px] font-semibold tracking-[2.5px] text-[#879080]">
-                FRESHNESS DELIVERED
-              </span>
-            </div>
-          </Link>
-
-          <nav className="hidden items-center gap-9 md:flex">
-            <Link href="/" className="text-sm font-semibold text-[#203d30]">
-              Home
-            </Link>
-            <a
-              href="#categories"
-              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
-            >
-              Categories
-            </a>
-            <Link
-              href="/shop"
-              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
-            >
-              Shop
-            </Link>
-            <a
-              href="#about"
-              className="text-sm font-medium text-[#777e72] transition hover:text-[#203d30]"
-            >
-              About us
-            </a>
-          </nav>
-
-          <div className="hidden items-center gap-3 md:flex">
-            <Link
-              href="/login"
-              className="rounded-full px-5 py-3 text-sm font-semibold transition hover:bg-[#203d30]/5"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className="flex items-center gap-2 rounded-full bg-[#203d30] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#315541]"
-            >
-              Get started <ArrowUpRight size={16} />
-            </Link>
-            <Link
-              href="/cart"
-              aria-label="Shopping cart"
-              className="relative ml-1 flex h-11 w-11 items-center justify-center rounded-full border border-[#203d30]/10 transition hover:bg-[#e9eddf]"
-            >
-              <ShoppingBag size={19} />
-              <span className="absolute -right-1 -top-1 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-[#d88b5a] px-1 text-[10px] font-bold text-white">
-                {cartCount}
-              </span>
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-3 md:hidden">
-            <Link
-              href="/cart"
-              aria-label="Shopping cart"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#203d30]/10"
-            >
-              <ShoppingBag size={18} />
-              <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#d88b5a] px-1 text-[10px] font-bold text-white">
-                {cartCount}
-              </span>
-            </Link>
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label="Toggle navigation"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#203d30] text-white"
-            >
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-          </div>
-        </div>
-
-        {menuOpen && (
-          <div className="border-t border-[#203d30]/10 bg-[#fbfaf6] px-6 py-5 md:hidden">
-            <nav className="flex flex-col gap-5 text-sm font-medium">
-              <Link href="/" onClick={() => setMenuOpen(false)}>
-                Home
-              </Link>
-              <a href="#categories" onClick={() => setMenuOpen(false)}>
-                Categories
-              </a>
-              <Link href="/shop" onClick={() => setMenuOpen(false)}>
-                Shop
-              </Link>
-              <a href="#about" onClick={() => setMenuOpen(false)}>
-                About us
-              </a>
-              <div className="flex gap-3 border-t border-[#203d30]/10 pt-4">
-                <Link
-                  href="/login"
-                  className="flex-1 rounded-full border border-[#203d30]/20 py-3 text-center"
-                >
-                  Sign in
-                </Link>
-                <Link
-                  href="/register"
-                  className="flex-1 rounded-full bg-[#203d30] py-3 text-center text-white"
-                >
-                  Get started
-                </Link>
-              </div>
-            </nav>
-          </div>
-        )}
-      </header>
-
-      {/* Hero carousel */}
       <section className="mx-auto max-w-[1440px] px-5 pb-16 pt-8 sm:px-8 sm:pt-12 lg:px-14 lg:pb-24">
         <div className="relative min-h-[550px] overflow-hidden rounded-[28px] bg-[#e8eddf] sm:min-h-[590px] lg:min-h-[620px]">
           <motion.div
@@ -439,6 +461,7 @@ export default function Home() {
                     className="transition group-hover:translate-x-1"
                   />
                 </Link>
+
                 <div className="flex items-center gap-2 text-xs font-medium text-[#526b45]">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/70">
                     <Leaf size={15} />
@@ -463,6 +486,7 @@ export default function Home() {
                     />
                   ))}
                 </div>
+
                 <div>
                   <div className="flex items-center gap-1 text-[#c68c4f]">
                     {[1, 2, 3, 4, 5].map((item) => (
@@ -534,7 +558,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Categories */}
       <section
         id="categories"
         className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-14 lg:py-16"
@@ -604,9 +627,7 @@ export default function Home() {
                   {category.image ? (
                     <div
                       className="absolute inset-0 bg-cover bg-center transition duration-700 group-hover:scale-110"
-                      style={{
-                        backgroundImage: `url("${category.image}")`,
-                      }}
+                      style={{ backgroundImage: `url("${category.image}")` }}
                     />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center text-[#8a9d5c]">
@@ -640,7 +661,6 @@ export default function Home() {
         )}
       </section>
 
-      {/* Featured products */}
       <section
         id="products"
         className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 lg:px-14 lg:py-20"
@@ -726,13 +746,11 @@ export default function Home() {
                           <ShoppingBag size={48} strokeWidth={1.2} />
                         </div>
                       )}
-
                       <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[9px] font-bold text-[#526b45] shadow-sm">
                         {product.discount > 0
                           ? `${product.discount}% OFF`
                           : "Fresh pick"}
                       </span>
-
                       {isOutOfStock && (
                         <span className="absolute bottom-3 left-3 rounded-full bg-[#203d30]/90 px-3 py-1.5 text-[9px] font-bold text-white">
                           Out of stock
@@ -744,7 +762,7 @@ export default function Home() {
                       type="button"
                       aria-label={`Add ${product.name} to wishlist`}
                       onClick={() => {
-                        // Wishlist functionality will be connected later.
+                        // Wishlist functionality can be connected later.
                       }}
                       className="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#66715d] shadow-sm transition hover:bg-[#203d30] hover:text-white"
                     >
@@ -792,10 +810,11 @@ export default function Home() {
 
                       <button
                         type="button"
-                        onClick={() => addToCart(product._id)}
-                        disabled={isAdded || isOutOfStock}
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#203d30] text-white transition hover:bg-[#527044] disabled:bg-[#8a9d5c]"
+                        onClick={() => addToCart(product)}
+                        disabled={isOutOfStock}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#203d30] text-white transition hover:bg-[#527044] disabled:cursor-not-allowed disabled:bg-[#b8bdb0]"
                         aria-label={`Add ${product.name} to cart`}
+                        title={isOutOfStock ? "Out of stock" : "Add to cart"}
                       >
                         {isAdded ? <Check size={16} /> : <Plus size={17} />}
                       </button>
@@ -831,24 +850,23 @@ export default function Home() {
               onClick={retryCatalogue}
               className="inline-flex items-center gap-2 rounded-full bg-[#203d30] px-5 py-2.5 text-xs font-semibold text-white"
             >
-              <RefreshCw size={14} /> Try again
+              <RefreshCw size={14} />
+              Try again
             </button>
           </div>
         )}
       </section>
 
-      {/* Special offer */}
       <section className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8 lg:px-14 lg:py-12">
         <div className="relative overflow-hidden rounded-[26px] bg-[#263f31]">
           <div className="absolute -right-20 -top-40 h-[440px] w-[440px] rounded-full border border-white/10" />
           <div className="absolute -right-5 -top-24 h-[300px] w-[300px] rounded-full border border-white/10" />
-
           <div className="grid items-center lg:grid-cols-[1fr_0.8fr]">
             <div className="relative z-10 px-7 py-12 sm:px-12 sm:py-16 lg:px-16">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#d6e5b1]/15 px-4 py-2 text-[10px] font-bold tracking-[0.15em] text-[#d6e5b1]">
-                <Sparkles size={13} /> A LITTLE SOMETHING EXTRA
+                <Sparkles size={13} />
+                A LITTLE SOMETHING EXTRA
               </span>
-
               <h2 className="mt-7 max-w-[520px] text-4xl font-semibold leading-[1.12] tracking-[-1.5px] text-white sm:text-5xl">
                 Make room for
                 <br />
@@ -856,12 +874,10 @@ export default function Home() {
                   more goodness.
                 </span>
               </h2>
-
               <p className="mt-5 max-w-[390px] text-sm leading-7 text-white/65">
                 Discover special offers on everyday essentials. A fuller
                 basket doesn&apos;t have to mean a bigger bill.
               </p>
-
               <Link
                 href="/shop"
                 className="mt-8 inline-flex items-center gap-3 rounded-full bg-[#d6e5b1] px-7 py-4 text-sm font-bold text-[#203d30] transition hover:-translate-y-1 hover:bg-white"
@@ -869,7 +885,6 @@ export default function Home() {
                 Shop special offers <ArrowRight size={17} />
               </Link>
             </div>
-
             <div className="relative hidden h-full min-h-[360px] lg:block">
               <div
                 className="absolute inset-0 bg-cover bg-center"
@@ -891,7 +906,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Benefits */}
       <section
         id="about"
         className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-14 lg:py-24"
@@ -929,9 +943,7 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf1e5] text-[#627b4e]">
                   <Icon size={22} strokeWidth={1.7} />
                 </div>
-                <h3 className="mt-6 text-base font-bold">
-                  {benefit.title}
-                </h3>
+                <h3 className="mt-6 text-base font-bold">{benefit.title}</h3>
                 <p className="mt-2 text-xs leading-6 text-[#82897d]">
                   {benefit.description}
                 </p>
@@ -941,7 +953,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Closing CTA */}
       <section className="px-5 pb-20 sm:px-8 lg:px-14">
         <div className="mx-auto max-w-[1440px] rounded-[24px] bg-[#e9eddf] px-6 py-12 text-center sm:px-10 sm:py-16">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#718654]">
@@ -951,8 +962,8 @@ export default function Home() {
             Your next good meal starts here.
           </h2>
           <p className="mx-auto mt-3 max-w-[440px] text-sm leading-7 text-[#75806f]">
-            Fill your basket with fresh finds and everyday favourites. Let&apos;s
-            make every meal a little better.
+            Fill your basket with fresh finds and everyday favourites.
+            Let&apos;s make every meal a little better.
           </p>
           <Link
             href="/shop"
@@ -962,109 +973,6 @@ export default function Home() {
           </Link>
         </div>
       </section>
-
-      {/* Footer */}
-      <footer className="bg-[#203d30] text-white">
-        <div className="mx-auto grid max-w-[1440px] gap-12 px-6 py-14 sm:px-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-14 lg:py-16">
-          <div>
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d6e5b1] text-[#203d30]">
-                <Leaf size={21} />
-              </div>
-              <span className="text-[22px] font-bold tracking-[-1.2px]">
-                green<span className="text-[#d6e5b1]">basket.</span>
-              </span>
-            </Link>
-
-            <p className="mt-5 max-w-[280px] text-xs leading-7 text-white/55">
-              A fresher way to shop for the things you love. Good food,
-              thoughtful choices and everyday goodness.
-            </p>
-
-            <div className="mt-6 flex gap-3">
-              <a
-                href="#"
-                aria-label="Instagram"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10"
-              >
-                IG
-              </a>
-              <a
-                href="#"
-                aria-label="Facebook"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-xs font-bold transition hover:bg-white/10"
-              >
-                f
-              </a>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
-              EXPLORE
-            </h3>
-            <div className="mt-6 flex flex-col gap-4 text-xs text-white/60">
-              <Link href="/" className="transition hover:text-white">
-                Home
-              </Link>
-              <Link href="/shop" className="transition hover:text-white">
-                Shop all
-              </Link>
-              <a href="#categories" className="transition hover:text-white">
-                Categories
-              </a>
-              <a href="#about" className="transition hover:text-white">
-                About us
-              </a>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
-              YOUR ACCOUNT
-            </h3>
-            <div className="mt-6 flex flex-col gap-4 text-xs text-white/60">
-              <Link href="/login" className="transition hover:text-white">
-                Sign in
-              </Link>
-              <Link href="/register" className="transition hover:text-white">
-                Create account
-              </Link>
-              <Link href="/cart" className="transition hover:text-white">
-                Your basket
-              </Link>
-              <Link href="/orders" className="transition hover:text-white">
-                Track an order
-              </Link>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.12em] text-[#d6e5b1]">
-              NEED A HAND?
-            </h3>
-            <p className="mt-6 text-xs leading-6 text-white/60">
-              We&apos;re here to make your shopping experience easier.
-            </p>
-            <a
-              href="mailto:hello@greenbasket.com"
-              className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#d6e5b1] hover:text-white"
-            >
-              hello@greenbasket.com <ArrowUpRight size={14} />
-            </a>
-          </div>
-        </div>
-
-        <div className="border-t border-white/10">
-          <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-3 px-6 py-6 text-[10px] text-white/40 sm:flex-row sm:px-8 lg:px-14">
-            <p>© 2026 GreenBasket. Made for fresher everyday living.</p>
-            <p>
-              Freshness delivered, with care.{" "}
-              <span className="text-[#d6e5b1]">♥</span>
-            </p>
-          </div>
-        </div>
-      </footer>
     </main>
   );
 }
