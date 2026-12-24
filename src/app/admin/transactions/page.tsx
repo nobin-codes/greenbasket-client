@@ -37,6 +37,7 @@ type Transaction = {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   paymentFailureReason: string;
+  cancellationReason: string;
   orderStatus: string;
   createdAt: string;
   paymentCompletedAt: string | null;
@@ -162,7 +163,13 @@ export default function AdminTransactionsPage() {
         }
 
         setTransactions(
-          Array.isArray(result.data) ? result.data : [],
+          Array.isArray(result.data)
+            ? result.data.map((item: Transaction) => ({
+                ...item,
+                paymentFailureReason: item.paymentFailureReason || "",
+                cancellationReason: item.cancellationReason || "",
+              }))
+            : [],
         );
 
         setPagination(result.pagination || null);
@@ -218,6 +225,8 @@ export default function AdminTransactionsPage() {
       "Currency",
       "Payment Method",
       "Payment Status",
+      "Payment Failure Reason",
+      "Cancellation Reason",
       "Order Status",
       "Created At",
       "Payment Completed At",
@@ -235,6 +244,8 @@ export default function AdminTransactionsPage() {
       item.currency,
       item.paymentMethod,
       item.paymentStatus,
+      item.paymentFailureReason,
+      item.cancellationReason,
       item.orderStatus,
       item.createdAt,
       item.paymentCompletedAt || "",
@@ -569,12 +580,28 @@ export default function AdminTransactionsPage() {
 
                         <td className="px-6 py-5">
                           <StatusBadge status={item.paymentStatus} />
+
                           {item.paymentFailureReason && (
                             <p
                               title={item.paymentFailureReason}
-                              className="mt-2 max-w-[180px] truncate text-xs text-rose-500"
+                              className="mt-2 max-w-[220px] text-xs leading-5 text-rose-600"
                             >
+                              <span className="font-semibold">
+                                Payment failure:
+                              </span>{" "}
                               {item.paymentFailureReason}
+                            </p>
+                          )}
+
+                          {item.cancellationReason && (
+                            <p
+                              title={item.cancellationReason}
+                              className="mt-2 max-w-[220px] text-xs leading-5 text-gray-500"
+                            >
+                              <span className="font-semibold">
+                                Cancellation:
+                              </span>{" "}
+                              {item.cancellationReason}
                             </p>
                           )}
                         </td>
@@ -600,7 +627,9 @@ export default function AdminTransactionsPage() {
                 <p className="text-sm text-gray-500">
                   Showing{" "}
                   <span className="font-semibold text-gray-800">
-                    {(page - 1) * (pagination?.limit ?? 10) + 1}
+                    {pagination?.total
+                      ? (page - 1) * (pagination?.limit ?? 10) + 1
+                      : 0}
                     {" - "}
                     {Math.min(
                       page * (pagination?.limit ?? 10),
