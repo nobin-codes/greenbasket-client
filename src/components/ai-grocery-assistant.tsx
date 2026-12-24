@@ -53,6 +53,7 @@ export function AIGroceryAssistant() {
   const sendMessage = async (
     event?: FormEvent<HTMLFormElement>,
     suggestedMessage?: string,
+    isRetry = false,
   ) => {
     event?.preventDefault();
 
@@ -60,12 +61,17 @@ export function AIGroceryAssistant() {
 
     if (!message || loading) return;
 
-    const previousMessages = messages.slice(-10);
+    const previousMessages = isRetry
+      ? messages.slice(0, -1).slice(-10)
+      : messages.slice(-10);
 
-    setMessages((current) => [
-      ...current,
-      { role: "user", content: message },
-    ]);
+    if (!isRetry) {
+      setMessages((current) => [
+        ...current,
+        { role: "user", content: message },
+      ]);
+    }
+
     setInput("");
     setError("");
     setRetryMessage("");
@@ -241,7 +247,7 @@ export function AIGroceryAssistant() {
 
                 <button
                   type="button"
-                  onClick={() => sendMessage(undefined, retryMessage)}
+                  onClick={() => sendMessage(undefined, retryMessage, true)}
                   disabled={loading || !retryMessage}
                   className="mt-2 font-bold underline disabled:opacity-50"
                 >
@@ -279,7 +285,7 @@ export function AIGroceryAssistant() {
             </div>
 
             <p className="mt-2 text-center text-[10px] text-[#a0aa9d]">
-              Powered by Gemini · GreenBasket AI Assistant
+              Powered by Gemini | GreenBasket AI Assistant
             </p>
           </form>
         </section>
