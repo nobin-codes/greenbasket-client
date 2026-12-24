@@ -3,6 +3,8 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import {
   ArrowLeft,
   ArrowRight,
@@ -90,6 +92,18 @@ function clearCart() {
 }
 
 export default function CheckoutPage() {
+  const router = useRouter();
+
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession();
+
+  const accountType = (
+    session?.user as { accountType?: string } | undefined
+  )?.accountType;
+
+  const isCustomer = accountType === "customer";
+  const accessDenied = Boolean(session && !sessionPending && !isCustomer);
+
   const [cart, setCart] = useState<CartItem[]>([]);
   const [form, setForm] = useState<DeliveryForm>(initialForm);
   const [paymentMethod, setPaymentMethod] =
@@ -102,13 +116,34 @@ export default function CheckoutPage() {
   const [confirmedPayment, setConfirmedPayment] =
     useState<PaymentResult>("cod");
 
+  // Redirect guests to login and preserve the intended destination.
   useEffect(() => {
+    if (sessionPending || session) return;
+
+    const currentPath =
+      window.location.pathname + window.location.search;
+
+    const safeCallbackURL =
+      currentPath.startsWith("/") && !currentPath.startsWith("//")
+        ? currentPath
+        : "/checkout";
+
+    router.replace(
+      `/login?callbackURL=${encodeURIComponent(safeCallbackURL)}`,
+    );
+  }, [session, sessionPending, router]);
+
+  // Initialize cart and process payment gateway callbacks.
+  // The timeout keeps state updates outside the synchronous effect body.
+  useEffect(() => {
+    if (sessionPending || !session || !isCustomer) return;
+
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search);
       const paymentStatus = params.get("payment");
 
       if (paymentStatus === "success") {
-        // Only use this route after the backend verifies payment.
+        // The backend must verify payment before redirecting here.
         const returnedOrderId = params.get("orderId");
 
         clearCart();
@@ -143,7 +178,7 @@ export default function CheckoutPage() {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [session, sessionPending, isCustomer]);
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -167,6 +202,23 @@ export default function CheckoutPage() {
 
     if (submitting) return;
 
+    if (sessionPending) {
+      setError("Please wait while we verify your account.");
+      return;
+    }
+
+    if (!session) {
+      router.push(
+        `/login?callbackURL=${encodeURIComponent("/checkout")}`,
+      );
+      return;
+    }
+
+    if (!isCustomer) {
+      setError("Checkout is available only for customer accounts.");
+      return;
+    }
+
     setError("");
 
     if (!cart.length) {
@@ -182,7 +234,9 @@ export default function CheckoutPage() {
           item.quantity < 1,
       )
     ) {
-      setError("Your cart contains an invalid product. Please update your cart.");
+      setError(
+        "Your cart contains an invalid product. Please update your cart.",
+      );
       return;
     }
 
@@ -206,6 +260,21 @@ export default function CheckoutPage() {
       });
 
       const result = await response.json().catch(() => null);
+
+      if (response.status === 401) {
+        router.push(
+          `/login?callbackURL=${encodeURIComponent("/checkout")}`,
+        );
+        return;
+      }
+
+      if (response.status === 403) {
+        setError(
+          result?.message ||
+            "Your account does not have permission to place this order.",
+        );
+        return;
+      }
 
       if (!response.ok || !result?.success) {
         throw new Error(
@@ -242,7 +311,7 @@ export default function CheckoutPage() {
         );
       }
 
-      // COD order was successfully created.
+      // Clear the cart only after successful COD order creation.
       clearCart();
       setCart([]);
       setOrderId(createdOrderId);
@@ -258,7 +327,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (loading) {
+  if (sessionPending || loading || !session) {
     return (
       <main className="min-h-[70vh] bg-[#fafaf7] px-5 py-16">
         <div className="mx-auto max-w-6xl animate-pulse">
@@ -267,6 +336,34 @@ export default function CheckoutPage() {
             <div className="h-[500px] rounded-2xl bg-gray-200" />
             <div className="h-80 rounded-2xl bg-gray-200" />
           </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <main className="flex min-h-[70vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
+        <div className="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-50">
+            <ShieldCheck size={32} className="text-amber-600" />
+          </div>
+
+          <h1 className="text-2xl font-bold text-[#202c20]">
+            Customer access only
+          </h1>
+
+          <p className="mt-3 text-sm leading-7 text-gray-500">
+            Checkout is available only for customer accounts. Please sign
+            in with a customer account to place an order.
+          </p>
+
+          <Link
+            href="/"
+            className="mt-7 inline-flex items-center justify-center rounded-xl bg-[#397b3c] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#2d6531]"
+          >
+            Back to home
+          </Link>
         </div>
       </main>
     );

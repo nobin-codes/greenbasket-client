@@ -3,7 +3,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import {
   ArrowLeft,
   Minus,
@@ -16,7 +17,9 @@ import {
   Store,
 } from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
 const CART_KEY = "greenbasket-cart";
 
 type Product = {
@@ -37,6 +40,20 @@ type Product = {
   };
 };
 
+type CartItem = {
+  productId: string;
+  name: string;
+  slug: string;
+  image: string;
+  price: number;
+  originalPrice: number;
+  discount: number;
+  unit: string;
+  storeName: string;
+  quantity: number;
+  stock: number;
+};
+
 function formatPrice(price: number) {
   return `৳${price.toLocaleString("en-BD", {
     maximumFractionDigits: 2,
@@ -46,27 +63,47 @@ function formatPrice(price: number) {
 function ProductDetailsContent() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
+  const router = useRouter();
+
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cartError, setCartError] = useState("");
   const [added, setAdded] = useState(false);
 
+  // Redirect guests to login and return them to this product.
+  useEffect(() => {
+    if (sessionPending) return;
+
+    if (!session) {
+      router.replace(
+        `/login?callbackURL=${encodeURIComponent(`/shop/${slug}`)}`,
+      );
+    }
+  }, [session, sessionPending, router, slug]);
+
+  // Load product details.
   useEffect(() => {
     let cancelled = false;
 
     async function loadProduct() {
       try {
         const response = await fetch(
-          `${API_URL}/api/products/${encodeURIComponent(slug)}`
+          `${API_URL}/api/products/${encodeURIComponent(slug)}`,
+          {
+            cache: "no-store",
+          },
         );
 
         if (!response.ok) {
           throw new Error(
             response.status === 404
               ? "This product could not be found."
-              : "Unable to load product details."
+              : "Unable to load product details.",
           );
         }
 
@@ -84,11 +121,15 @@ function ProductDetailsContent() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Something went wrong."
+            err instanceof Error
+              ? err.message
+              : "Something went wrong.",
           );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -104,19 +145,35 @@ function ProductDetailsContent() {
     : 0;
 
   function addToCart() {
-    if (!product || product.stock < 1) return;
+    if (sessionPending || !session || !product) return;
+
+    const accountType = (
+      session.user as typeof session.user & {
+        accountType?: string;
+      }
+    ).accountType;
+
+    if (accountType !== "customer") {
+      setCartError(
+        "Only customer accounts can add products to the cart.",
+      );
+      return;
+    }
+
+    if (product.stock < 1) return;
 
     try {
       const savedCart = localStorage.getItem(CART_KEY);
-      const cart = savedCart ? JSON.parse(savedCart) : [];
+      const cart: CartItem[] = savedCart
+        ? JSON.parse(savedCart)
+        : [];
 
       if (!Array.isArray(cart)) {
-        throw new Error("Invalid cart data");
+        throw new Error("Invalid cart data.");
       }
 
       const existingIndex = cart.findIndex(
-        (item: { productId?: string }) =>
-          item.productId === product._id
+        (item) => item.productId === product._id,
       );
 
       if (existingIndex >= 0) {
@@ -127,8 +184,9 @@ function ProductDetailsContent() {
           ...cart[existingIndex],
           quantity: Math.min(
             currentQuantity + quantity,
-            product.stock
+            product.stock,
           ),
+          stock: product.stock,
         };
       } else {
         cart.push({
@@ -147,16 +205,24 @@ function ProductDetailsContent() {
       }
 
       localStorage.setItem(CART_KEY, JSON.stringify(cart));
-      window.dispatchEvent(new Event("greenbasket-cart-updated"));
+
+      window.dispatchEvent(
+        new Event("greenbasket-cart-updated"),
+      );
 
       setAdded(true);
+      setCartError("");
+
       window.setTimeout(() => setAdded(false), 2200);
     } catch {
-      setError("Unable to update your cart. Please try again.");
+      setCartError(
+        "Unable to update your cart. Please try again.",
+      );
     }
   }
 
-  if (loading) {
+  // Do not display product details before authentication is checked.
+  if (sessionPending || !session || loading) {
     return (
       <main className="min-h-[70vh] bg-[#fafbf9] px-4 py-12">
         <div className="mx-auto grid max-w-6xl animate-pulse gap-10 md:grid-cols-2">
@@ -178,12 +244,15 @@ function ProductDetailsContent() {
       <main className="flex min-h-[70vh] items-center justify-center bg-[#fafbf9] px-4">
         <div className="max-w-md rounded-3xl border border-gray-100 bg-white p-9 text-center shadow-sm">
           <PackageCheck className="mx-auto text-gray-300" size={42} />
+
           <h1 className="mt-5 text-2xl font-bold text-gray-900">
             Product unavailable
           </h1>
+
           <p className="mt-3 text-sm leading-6 text-gray-500">
             {error || "We couldn't find this product."}
           </p>
+
           <Link
             href="/shop"
             className="mt-7 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
@@ -234,6 +303,7 @@ function ProductDetailsContent() {
               <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
                 {product.category?.name || "Grocery"}
               </span>
+
               <span
                 className={`flex items-center gap-1.5 text-xs font-medium ${
                   inStock ? "text-green-700" : "text-red-600"
@@ -244,7 +314,9 @@ function ProductDetailsContent() {
                     inStock ? "bg-green-500" : "bg-red-500"
                   }`}
                 />
-                {inStock ? `${product.stock} available` : "Out of stock"}
+                {inStock
+                  ? `${product.stock} available`
+                  : "Out of stock"}
               </span>
             </div>
 
@@ -260,11 +332,13 @@ function ProductDetailsContent() {
               <span className="text-3xl font-bold text-emerald-800">
                 {formatPrice(discountedPrice)}
               </span>
+
               {product.discount > 0 && (
                 <>
                   <span className="text-lg text-gray-400 line-through">
                     {formatPrice(product.price)}
                   </span>
+
                   <span className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600">
                     {product.discount}% OFF
                   </span>
@@ -277,6 +351,7 @@ function ProductDetailsContent() {
             <h2 className="text-sm font-semibold text-gray-900">
               Product description
             </h2>
+
             <p className="mt-3 whitespace-pre-line text-sm leading-7 text-gray-500">
               {product.description ||
                 "Quality grocery product from GreenBasket."}
@@ -287,6 +362,7 @@ function ProductDetailsContent() {
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
                   <Store size={20} />
                 </div>
+
                 <div>
                   <p className="text-xs text-gray-400">Sold by</p>
                   <p className="mt-0.5 font-semibold text-gray-900">
@@ -294,6 +370,7 @@ function ProductDetailsContent() {
                   </p>
                 </div>
               </div>
+
               {product.store?.address && (
                 <p className="mt-3 text-sm text-gray-500">
                   {product.store.address}
@@ -309,6 +386,7 @@ function ProductDetailsContent() {
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex h-12 items-center rounded-xl border border-gray-200 bg-white">
                   <button
+                    type="button"
                     onClick={() =>
                       setQuantity((value) => Math.max(1, value - 1))
                     }
@@ -324,9 +402,10 @@ function ProductDetailsContent() {
                   </span>
 
                   <button
+                    type="button"
                     onClick={() =>
                       setQuantity((value) =>
-                        Math.min(product.stock, value + 1)
+                        Math.min(product.stock, value + 1),
                       )
                     }
                     disabled={!inStock || quantity >= product.stock}
@@ -343,7 +422,17 @@ function ProductDetailsContent() {
               </div>
             </div>
 
+            {cartError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {cartError}
+              </p>
+            )}
+
             <button
+              type="button"
               onClick={addToCart}
               disabled={!inStock}
               className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-gray-300"
@@ -361,8 +450,12 @@ function ProductDetailsContent() {
                 <Truck size={17} className="shrink-0 text-emerald-700" />
                 Convenient delivery
               </div>
+
               <div className="flex items-center gap-2 text-xs text-gray-500">
-                <ShieldCheck size={17} className="shrink-0 text-emerald-700" />
+                <ShieldCheck
+                  size={17}
+                  className="shrink-0 text-emerald-700"
+                />
                 Secure shopping
               </div>
             </div>

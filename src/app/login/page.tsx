@@ -41,11 +41,19 @@ export default function LoginPage() {
         throw new Error(result.error.message || "Invalid email or password.");
       }
 
-      router.push("/");
+      const callbackURL = new URLSearchParams(window.location.search).get(
+        "callbackURL",
+      );
+
+      router.push(
+        callbackURL?.startsWith("/") && !callbackURL.startsWith("//")
+          ? callbackURL
+          : "/",
+      );
       router.refresh();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to sign in. Try again."
+        err instanceof Error ? err.message : "Unable to sign in. Try again.",
       );
     } finally {
       setLoading(false);
@@ -59,7 +67,15 @@ export default function LoginPage() {
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/",
+        callbackURL:
+          new URLSearchParams(window.location.search)
+            .get("callbackURL")
+            ?.startsWith("/") &&
+          !new URLSearchParams(window.location.search)
+            .get("callbackURL")
+            ?.startsWith("//")
+            ? new URLSearchParams(window.location.search).get("callbackURL")!
+            : "/",
       });
 
       if (result.error) {
@@ -67,7 +83,7 @@ export default function LoginPage() {
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Google login is unavailable."
+        err instanceof Error ? err.message : "Google login is unavailable.",
       );
       setGoogleLoading(false);
     }
@@ -103,8 +119,8 @@ export default function LoginPage() {
           </div>
 
           <div className="relative z-10 flex items-center gap-3 text-sm text-white/70">
-            <ShieldCheck size={19} className="text-[#c5dfa9]" />
-            A fresh way to shop for everyday essentials.
+            <ShieldCheck size={19} className="text-[#c5dfa9]" />A fresh way to
+            shop for everyday essentials.
           </div>
         </section>
 
@@ -193,7 +209,9 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}

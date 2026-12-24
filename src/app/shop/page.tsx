@@ -2,6 +2,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 import Link from "next/link";
 import {
   Search,
@@ -74,6 +76,11 @@ const getDiscountedPrice = (product: Product) =>
   Math.round(product.price * (1 - product.discount / 100));
 
 export default function ShopPage() {
+  const router = useRouter();
+
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -97,7 +104,6 @@ export default function ShopPage() {
   const [addedProducts, setAddedProducts] = useState<string[]>([]);
   const [cartError, setCartError] = useState("");
 
-  // Cart synchronization
   const syncCartCount = useCallback(() => {
     try {
       const savedCart = localStorage.getItem(CART_KEY);
@@ -118,9 +124,7 @@ export default function ShopPage() {
   }, []);
 
   useEffect(() => {
-    const initialSync = window.setTimeout(() => {
-      syncCartCount();
-    }, 0);
+    const initialSync = window.setTimeout(syncCartCount, 0);
 
     window.addEventListener("storage", syncCartCount);
     window.addEventListener("greenbasket-cart-updated", syncCartCount);
@@ -135,7 +139,6 @@ export default function ShopPage() {
     };
   }, [syncCartCount]);
 
-  // Fetch categories
   const fetchCategories = useCallback(async (signal: AbortSignal) => {
     try {
       const response = await fetch(`${API_URL}/api/categories`, {
@@ -179,7 +182,6 @@ export default function ShopPage() {
     };
   }, [fetchCategories]);
 
-  // Fetch products
   const fetchProducts = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -284,7 +286,6 @@ export default function ShopPage() {
     };
   }, [fetchProducts, search]);
 
-  // Filter actions
   const changeCategory = (slug: string) => {
     setLoading(true);
     setActiveCategory(slug);
@@ -324,9 +325,29 @@ export default function ShopPage() {
     }));
   };
 
-  // Add product to cart
+  // Customers only can add products to the basket.
   const addToCart = (product: Product) => {
-    if (product.stock <= 0) return;
+    if (sessionPending || product.stock <= 0) return;
+
+    if (!session) {
+      router.push(
+        `/login?callbackURL=${encodeURIComponent("/shop")}`,
+      );
+      return;
+    }
+
+    const accountType = (
+      session.user as typeof session.user & {
+        accountType?: string;
+      }
+    ).accountType;
+
+    if (accountType !== "customer") {
+      setCartError(
+        "Only customer accounts can add products to the basket.",
+      );
+      return;
+    }
 
     try {
       const savedCart = localStorage.getItem(CART_KEY);
@@ -802,7 +823,9 @@ export default function ShopPage() {
                             <button
                               type="button"
                               onClick={() => addToCart(product)}
-                              disabled={isOutOfStock}
+                              disabled={
+                                isOutOfStock || sessionPending
+                              }
                               aria-label={`Add ${product.name} to cart`}
                               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-gray-300"
                             >
