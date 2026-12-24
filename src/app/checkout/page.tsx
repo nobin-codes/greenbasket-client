@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -12,10 +13,13 @@ import {
   ShieldCheck,
   ShoppingBag,
   Truck,
+  CreditCard,
+  AlertCircle,
 } from "lucide-react";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 const CART_KEY = "greenbasket-cart";
 
@@ -28,6 +32,9 @@ type CartItem = {
   quantity: number;
   unit: string;
 };
+
+type PaymentMethod = "cod" | "sslcommerz";
+type PaymentResult = "cod" | "online";
 
 type DeliveryForm = {
   customerName: string;
@@ -52,23 +59,86 @@ const money = (value: number) =>
     maximumFractionDigits: 2,
   })}`;
 
+function readCart(): CartItem[] {
+  try {
+    const saved = localStorage.getItem(CART_KEY);
+    const parsed: unknown = saved ? JSON.parse(saved) : [];
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter((item): item is CartItem => {
+      return (
+        item !== null &&
+        typeof item === "object" &&
+        typeof item.productId === "string" &&
+        typeof item.name === "string" &&
+        typeof item.price === "number" &&
+        Number.isFinite(item.price) &&
+        typeof item.quantity === "number" &&
+        Number.isInteger(item.quantity) &&
+        item.quantity > 0
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+function clearCart() {
+  localStorage.removeItem(CART_KEY);
+  window.dispatchEvent(new Event("greenbasket-cart-updated"));
+}
+
 export default function CheckoutPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [form, setForm] = useState<DeliveryForm>(initialForm);
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethod>("cod");
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [orderId, setOrderId] = useState("");
+  const [confirmedPayment, setConfirmedPayment] =
+    useState<PaymentResult>("cod");
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try {
-        const saved = localStorage.getItem(CART_KEY);
-        const parsed = saved ? JSON.parse(saved) : [];
-        setCart(Array.isArray(parsed) ? parsed : []);
-      } catch {
+      const params = new URLSearchParams(window.location.search);
+      const paymentStatus = params.get("payment");
+
+      if (paymentStatus === "success") {
+        // Only use this route after the backend verifies payment.
+        const returnedOrderId = params.get("orderId");
+
+        clearCart();
         setCart([]);
+        setOrderId(returnedOrderId || "Payment verified");
+        setConfirmedPayment("online");
+
+        window.history.replaceState({}, "", "/checkout");
+      } else {
+        setCart(readCart());
+
+        if (paymentStatus === "failed") {
+          setError(
+            "Payment failed. Your cart is saved. You can try again.",
+          );
+        } else if (paymentStatus === "cancelled") {
+          setError(
+            "You cancelled the payment. Your cart is still saved.",
+          );
+        } else if (paymentStatus === "verification_failed") {
+          setError(
+            "We could not verify your payment. Please contact support before placing another order.",
+          );
+        }
+
+        if (paymentStatus) {
+          window.history.replaceState({}, "", "/checkout");
+        }
       }
+
       setLoading(false);
     }, 0);
 
@@ -77,24 +147,42 @@ export default function CheckoutPage() {
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
-    0
+    0,
   );
 
   const totalItems = cart.reduce(
     (sum, item) => sum + item.quantity,
-    0
+    0,
   );
 
   const updateField = (field: keyof DeliveryForm, value: string) => {
-    setForm((previous) => ({ ...previous, [field]: value }));
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
   };
 
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (submitting) return;
+
     setError("");
 
     if (!cart.length) {
       setError("Your cart is empty. Add some products before checkout.");
+      return;
+    }
+
+    if (
+      cart.some(
+        (item) =>
+          !item.productId ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity < 1,
+      )
+    ) {
+      setError("Your cart contains an invalid product. Please update your cart.");
       return;
     }
 
@@ -109,6 +197,7 @@ export default function CheckoutPage() {
         },
         body: JSON.stringify({
           ...form,
+          paymentMethod,
           items: cart.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
@@ -116,26 +205,53 @@ export default function CheckoutPage() {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || !result?.success) {
         throw new Error(
-          result.message || "Unable to place your order. Please try again."
+          result?.message ||
+            "Unable to place your order. Please try again.",
         );
       }
 
-      const createdOrderId = result.data?._id || "";
+      const createdOrderId =
+        typeof result.data?._id === "string"
+          ? result.data._id
+          : "";
 
-      localStorage.removeItem(CART_KEY);
-      window.dispatchEvent(new Event("greenbasket-cart-updated"));
+      if (paymentMethod === "sslcommerz") {
+        const paymentUrl = result.data?.paymentUrl;
 
+        if (
+          typeof paymentUrl !== "string" ||
+          !/^https:\/\//i.test(paymentUrl)
+        ) {
+          throw new Error(
+            "The payment gateway did not return a valid payment URL. Please contact support before retrying.",
+          );
+        }
+
+        // Keep the cart until the backend confirms successful payment.
+        window.location.assign(paymentUrl);
+        return;
+      }
+
+      if (!createdOrderId) {
+        throw new Error(
+          "The server did not return an order reference. Please check your orders before retrying.",
+        );
+      }
+
+      // COD order was successfully created.
+      clearCart();
       setCart([]);
       setOrderId(createdOrderId);
+      setConfirmedPayment("cod");
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong. Please try again."
+          : "Something went wrong. Please try again.",
       );
     } finally {
       setSubmitting(false);
@@ -173,8 +289,9 @@ export default function CheckoutPage() {
           </h1>
 
           <p className="mt-4 text-sm leading-7 text-gray-500">
-            Your order has been placed successfully. You can pay when your
-            groceries arrive.
+            {confirmedPayment === "online"
+              ? "Your online payment has been verified. Your order is confirmed."
+              : "Your order has been placed successfully. You can pay when your groceries arrive."}
           </p>
 
           <div className="mt-7 rounded-xl bg-[#f7f9f4] p-4">
@@ -184,18 +301,39 @@ export default function CheckoutPage() {
             </p>
           </div>
 
+          <div className="mt-4 flex items-center justify-center gap-2 text-sm font-medium text-[#397b3c]">
+            {confirmedPayment === "online" ? (
+              <>
+                <CreditCard size={17} />
+                Paid online
+              </>
+            ) : (
+              <>
+                <Truck size={17} />
+                Cash on Delivery
+              </>
+            )}
+          </div>
+
           <div className="mt-7 flex flex-col gap-3">
             <Link
-              href="/shop"
+              href="/dashboard/orders"
               className="flex items-center justify-center gap-2 rounded-xl bg-[#397b3c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#2d6531]"
             >
-              Continue shopping
+              Track your order
               <ArrowRight size={17} />
             </Link>
 
             <Link
-              href="/"
+              href="/shop"
               className="rounded-xl border border-gray-200 px-6 py-4 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+            >
+              Continue shopping
+            </Link>
+
+            <Link
+              href="/"
+              className="text-sm font-medium text-gray-500 transition hover:text-[#397b3c]"
             >
               Back to home
             </Link>
@@ -212,18 +350,31 @@ export default function CheckoutPage() {
           <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#edf5e9]">
             <ShoppingBag size={36} className="text-[#397b3c]" />
           </div>
+
           <h1 className="text-3xl font-bold text-[#202c20]">
             Nothing to checkout
           </h1>
+
           <p className="mt-3 text-sm leading-7 text-gray-500">
             Your shopping cart is empty. Explore our fresh groceries to get
             started.
           </p>
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+            >
+              {error}
+            </p>
+          )}
+
           <Link
             href="/shop"
             className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#397b3c] px-6 py-4 text-sm font-semibold text-white"
           >
-            Explore groceries <ArrowRight size={17} />
+            Explore groceries
+            <ArrowRight size={17} />
           </Link>
         </div>
       </main>
@@ -245,9 +396,11 @@ export default function CheckoutPage() {
           <p className="mb-2 text-sm font-semibold uppercase tracking-[0.18em] text-[#56834b]">
             Almost there
           </p>
+
           <h1 className="text-3xl font-bold tracking-tight text-[#202c20] sm:text-4xl">
             Checkout
           </h1>
+
           <p className="mt-2 text-sm text-gray-500">
             Add your delivery details to place your order.
           </p>
@@ -263,6 +416,7 @@ export default function CheckoutPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
                   <MapPin size={20} />
                 </div>
+
                 <div>
                   <h2 className="font-bold text-[#202c20]">
                     Delivery information
@@ -287,6 +441,7 @@ export default function CheckoutPage() {
                       updateField("customerName", e.target.value)
                     }
                     placeholder="Enter your full name"
+                    autoComplete="name"
                     className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
                 </label>
@@ -303,6 +458,7 @@ export default function CheckoutPage() {
                     value={form.phone}
                     onChange={(e) => updateField("phone", e.target.value)}
                     placeholder="+880 1XXXXXXXXX"
+                    autoComplete="tel"
                     className="w-full rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
                 </label>
@@ -317,6 +473,7 @@ export default function CheckoutPage() {
                     value={form.city}
                     onChange={(e) => updateField("city", e.target.value)}
                     placeholder="Your city"
+                    autoComplete="address-level2"
                     className="w-full rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
                 </label>
@@ -333,6 +490,7 @@ export default function CheckoutPage() {
                     value={form.address}
                     onChange={(e) => updateField("address", e.target.value)}
                     placeholder="House, road, area and delivery instructions"
+                    autoComplete="street-address"
                     className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
                 </label>
@@ -348,6 +506,7 @@ export default function CheckoutPage() {
                       updateField("postalCode", e.target.value)
                     }
                     placeholder="Optional"
+                    autoComplete="postal-code"
                     className="w-full rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
                 </label>
@@ -371,42 +530,87 @@ export default function CheckoutPage() {
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
-                  <Truck size={20} />
+                  <CreditCard size={20} />
                 </div>
+
                 <div>
                   <h2 className="font-bold text-[#202c20]">
                     Payment method
                   </h2>
                   <p className="text-xs text-gray-400">
-                    Simple and convenient payment
+                    Choose how you want to pay
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#a8cba0] bg-[#f5f9f1] p-4">
-                <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[6px] border-[#397b3c] bg-white" />
-                <div>
-                  <p className="text-sm font-semibold text-[#202c20]">
-                    Cash on Delivery
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  aria-pressed={paymentMethod === "cod"}
+                  onClick={() => setPaymentMethod("cod")}
+                  className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    paymentMethod === "cod"
+                      ? "border-[#397b3c] bg-[#f5f9f1] ring-1 ring-[#397b3c]"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Truck size={19} className="text-[#397b3c]" />
+                    <span className="text-sm font-semibold text-[#202c20]">
+                      Cash on Delivery
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-xs leading-5 text-gray-500">
+                    Pay in cash when your groceries arrive.
                   </p>
-                  <p className="mt-1 text-xs leading-5 text-gray-500">
-                    Pay in cash when your groceries arrive at your doorstep.
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  aria-pressed={paymentMethod === "sslcommerz"}
+                  onClick={() => setPaymentMethod("sslcommerz")}
+                  className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    paymentMethod === "sslcommerz"
+                      ? "border-[#397b3c] bg-[#f5f9f1] ring-1 ring-[#397b3c]"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <CreditCard size={19} className="text-[#397b3c]" />
+                    <span className="text-sm font-semibold text-[#202c20]">
+                      Online Payment
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-xs leading-5 text-gray-500">
+                    Pay securely through SSLCommerz.
                   </p>
-                </div>
+                </button>
               </div>
+
+              {paymentMethod === "sslcommerz" && (
+                <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+                  You will be redirected to the secure payment gateway to
+                  complete your payment. Your cart will remain saved until
+                  payment is verified.
+                </p>
+              )}
             </section>
 
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
               >
-                {error}
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <p>{error}</p>
               </div>
             )}
           </div>
 
-          {/* Order summary */}
           <aside className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7 lg:sticky lg:top-6">
             <h2 className="text-lg font-bold text-[#202c20]">
               Order summary
@@ -471,26 +675,30 @@ export default function CheckoutPage() {
                   {money(subtotal)}
                 </span>
               </div>
+
               <p className="text-[11px] leading-5 text-gray-400">
-                The server will calculate the final product total using
-                current catalogue prices. Delivery charges are currently
-                set to ৳0.
+                The server calculates the final product total using current
+                catalogue prices. Delivery charges are currently set to ৳0.
               </p>
             </div>
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !cart.length}
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#397b3c] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#2d6531] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  Placing your order...
+                  {paymentMethod === "sslcommerz"
+                    ? "Connecting to payment..."
+                    : "Placing your order..."}
                 </>
               ) : (
                 <>
-                  Place order
+                  {paymentMethod === "sslcommerz"
+                    ? "Continue to payment"
+                    : "Place order"}
                   <ArrowRight size={17} />
                 </>
               )}

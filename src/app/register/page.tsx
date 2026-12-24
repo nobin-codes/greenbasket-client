@@ -56,7 +56,11 @@ export default function RegisterPage() {
         throw new Error(result.error.message || "Registration failed.");
       }
 
-      router.push("/login?registered=true");
+      router.push(
+  accountType === "manager"
+    ? "/manager-application"
+    : "/login?registered=true",
+);
     } catch (err) {
       setError(
         err instanceof Error
