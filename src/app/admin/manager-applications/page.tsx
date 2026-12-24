@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Store,
   X,
   XCircle,
 } from "lucide-react";
@@ -39,12 +38,17 @@ type Filter = "all" | "pending" | "approved" | "rejected";
 
 const filters: Filter[] = ["all", "pending", "approved", "rejected"];
 
-const dateFormat = (value: string) =>
-  new Intl.DateTimeFormat("en", {
+const dateFormat = (value: string) => {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return new Intl.DateTimeFormat("en", {
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(new Date(value));
+  }).format(date);
+};
 
 export default function ManagerApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
@@ -57,13 +61,13 @@ export default function ManagerApplicationsPage() {
   const [selected, setSelected] = useState<Application | null>(null);
   const [adminNote, setAdminNote] = useState("");
 
+  // Always load all applications so dashboard counts stay accurate.
   const loadApplications = useCallback(async () => {
     setError("");
 
     try {
-      const query = filter === "all" ? "" : `?status=${filter}`;
       const response = await fetch(
-        `${API_URL}/api/admin/manager-applications${query}`,
+        `${API_URL}/api/admin/manager-applications`,
         {
           credentials: "include",
           headers: { Accept: "application/json" },
@@ -77,7 +81,9 @@ export default function ManagerApplicationsPage() {
         throw new Error(result.message || "Could not load applications.");
       }
 
-      setApplications(result.data);
+      setApplications(
+        Array.isArray(result.data) ? result.data : [],
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong.",
@@ -85,14 +91,10 @@ export default function ManagerApplicationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadApplications();
-    }, 0);
-
-    return () => window.clearTimeout(timer);
+    void loadApplications();
   }, [loadApplications]);
 
   const reviewApplication = async (
@@ -131,6 +133,7 @@ export default function ManagerApplicationsPage() {
       setSelected(null);
       setAdminNote("");
       setLoading(true);
+
       await loadApplications();
     } catch (err) {
       setError(
@@ -141,17 +144,23 @@ export default function ManagerApplicationsPage() {
     }
   };
 
+  // Apply status filter and search together.
   const visibleApplications = applications.filter((application) => {
+    const matchesFilter =
+      filter === "all" || application.status === filter;
+
     const value = search.trim().toLowerCase();
 
-    return (
+    const matchesSearch =
       !value ||
       application.businessName.toLowerCase().includes(value) ||
       application.contactEmail.toLowerCase().includes(value) ||
-      application.contactPhone.toLowerCase().includes(value)
-    );
+      application.contactPhone.toLowerCase().includes(value);
+
+    return matchesFilter && matchesSearch;
   });
 
+  // Counts always use the complete application list.
   const counts = {
     total: applications.length,
     pending: applications.filter((item) => item.status === "pending").length,
@@ -160,8 +169,7 @@ export default function ManagerApplicationsPage() {
   };
 
   const statusStyle = (status: Application["status"]) => {
-    if (status === "approved")
-      return "bg-emerald-50 text-emerald-700";
+    if (status === "approved") return "bg-emerald-50 text-emerald-700";
     if (status === "rejected") return "bg-red-50 text-red-700";
     return "bg-amber-50 text-amber-700";
   };
@@ -175,9 +183,11 @@ export default function ManagerApplicationsPage() {
               <ShieldCheck size={17} />
               GreenBasket Administration
             </div>
+
             <h1 className="text-3xl font-bold tracking-tight">
               Manager applications
             </h1>
+
             <p className="mt-2 text-sm text-gray-500">
               Review business applications and manage store approvals.
             </p>
@@ -191,7 +201,10 @@ export default function ManagerApplicationsPage() {
             disabled={loading}
             className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold shadow-sm hover:border-emerald-300 disabled:opacity-50"
           >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </header>
@@ -200,14 +213,21 @@ export default function ManagerApplicationsPage() {
           <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
             <CheckCircle2 size={18} />
             {message}
-            <button onClick={() => setMessage("")} className="ml-auto">
+            <button
+              onClick={() => setMessage("")}
+              className="ml-auto"
+              aria-label="Dismiss message"
+            >
               <X size={17} />
             </button>
           </div>
         )}
 
         {error && (
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          >
             <XCircle size={18} />
             {error}
           </div>
@@ -215,7 +235,7 @@ export default function ManagerApplicationsPage() {
 
         <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "Applications shown", value: counts.total, icon: Building2 },
+            { label: "Total applications", value: counts.total, icon: Building2 },
             { label: "Pending", value: counts.pending, icon: Clock3 },
             { label: "Approved", value: counts.approved, icon: CheckCircle2 },
             { label: "Rejected", value: counts.rejected, icon: XCircle },
@@ -225,9 +245,12 @@ export default function ManagerApplicationsPage() {
               className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-500">{item.label}</p>
+                <p className="text-sm font-medium text-gray-500">
+                  {item.label}
+                </p>
                 <item.icon size={20} className="text-emerald-700" />
               </div>
+
               <p className="mt-4 text-3xl font-bold">{item.value}</p>
             </article>
           ))}
@@ -248,6 +271,7 @@ export default function ManagerApplicationsPage() {
                   size={17}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                 />
+
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
@@ -261,10 +285,7 @@ export default function ManagerApplicationsPage() {
               {filters.map((item) => (
                 <button
                   key={item}
-                  onClick={() => {
-                    setLoading(true);
-                    setFilter(item);
-                  }}
+                  onClick={() => setFilter(item)}
                   className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${
                     filter === item
                       ? "bg-[#173d2a] text-white"
@@ -272,6 +293,11 @@ export default function ManagerApplicationsPage() {
                   }`}
                 >
                   {item}
+                  {item !== "all" && (
+                    <span className="ml-2 opacity-75">
+                      {counts[item]}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -289,7 +315,11 @@ export default function ManagerApplicationsPage() {
           ) : visibleApplications.length === 0 ? (
             <div className="px-5 py-16 text-center">
               <Building2 size={35} className="mx-auto text-gray-300" />
-              <h3 className="mt-4 font-bold">No applications found</h3>
+
+              <h3 className="mt-4 font-bold">
+                No applications found
+              </h3>
+
               <p className="mt-1 text-sm text-gray-500">
                 Try another filter or search term.
               </p>
@@ -303,17 +333,22 @@ export default function ManagerApplicationsPage() {
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold">{application.businessName}</h3>
+                      <h3 className="font-bold">
+                        {application.businessName}
+                      </h3>
+
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle(application.status)}`}
                       >
                         {application.status}
                       </span>
                     </div>
+
                     <p className="mt-2 flex items-center gap-2 text-sm text-gray-500">
                       <Mail size={14} />
                       {application.contactEmail}
                     </p>
+
                     <p className="mt-1 flex items-center gap-2 text-sm text-gray-500">
                       <CalendarDays size={14} />
                       Submitted {dateFormat(application.createdAt)}
@@ -348,10 +383,12 @@ export default function ManagerApplicationsPage() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
                   Application review
                 </p>
+
                 <h2 className="mt-1 text-xl font-bold">
                   {selected.businessName}
                 </h2>
               </div>
+
               <button
                 onClick={() => setSelected(null)}
                 className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
@@ -369,6 +406,7 @@ export default function ManagerApplicationsPage() {
                     {selected.contactEmail}
                   </p>
                 </div>
+
                 <div className="rounded-xl bg-gray-50 p-4">
                   <p className="text-xs text-gray-500">Contact phone</p>
                   <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
@@ -379,7 +417,10 @@ export default function ManagerApplicationsPage() {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-semibold">Business address</p>
+                <p className="mb-2 text-sm font-semibold">
+                  Business address
+                </p>
+
                 <p className="flex items-start gap-2 text-sm leading-6 text-gray-600">
                   <MapPin size={16} className="mt-1 shrink-0" />
                   {selected.address}
@@ -387,7 +428,10 @@ export default function ManagerApplicationsPage() {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-semibold">Business description</p>
+                <p className="mb-2 text-sm font-semibold">
+                  Business description
+                </p>
+
                 <p className="whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-7 text-gray-600">
                   {selected.description}
                 </p>
@@ -400,6 +444,7 @@ export default function ManagerApplicationsPage() {
                     Optional, maximum 500 characters
                   </span>
                 </label>
+
                 <textarea
                   value={adminNote}
                   onChange={(event) => setAdminNote(event.target.value)}
@@ -408,6 +453,7 @@ export default function ManagerApplicationsPage() {
                   placeholder="Add feedback or a reason for your decision..."
                   className="w-full resize-y rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-emerald-500"
                 />
+
                 <p className="mt-1 text-right text-xs text-gray-400">
                   {adminNote.length}/500
                 </p>
@@ -420,20 +466,26 @@ export default function ManagerApplicationsPage() {
                     onClick={() => reviewApplication(selected, "reject")}
                     className="rounded-xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
-                    {actionId === selected._id ? "Processing..." : "Reject"}
+                    {actionId === selected._id
+                      ? "Processing..."
+                      : "Reject"}
                   </button>
+
                   <button
                     disabled={!!actionId}
                     onClick={() => reviewApplication(selected, "approve")}
                     className="flex items-center justify-center gap-2 rounded-xl bg-[#173d2a] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                   >
                     <CheckCircle2 size={17} />
-                    {actionId === selected._id ? "Processing..." : "Approve & create store"}
+                    {actionId === selected._id
+                      ? "Processing..."
+                      : "Approve & create store"}
                   </button>
                 </div>
               ) : (
                 <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
                   This application has already been {selected.status}.
+
                   {selected.adminNote && (
                     <p className="mt-2">
                       <strong>Admin note:</strong> {selected.adminNote}
