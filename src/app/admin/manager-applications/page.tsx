@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -81,22 +80,57 @@ export default function ManagerApplicationsPage() {
         throw new Error(result.message || "Could not load applications.");
       }
 
-      setApplications(
-        Array.isArray(result.data) ? result.data : [],
-      );
+      setApplications(Array.isArray(result.data) ? result.data : []);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong.",
-      );
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadApplications();
-  }, [loadApplications]);
+    let cancelled = false;
 
+    const fetchApplications = async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/api/admin/manager-applications`,
+          {
+            credentials: "include",
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Could not load applications.");
+        }
+
+        if (!cancelled) {
+          setApplications(Array.isArray(result.data) ? result.data : []);
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchApplications();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const reviewApplication = async (
     application: Application,
     action: "approve" | "reject",
@@ -136,9 +170,7 @@ export default function ManagerApplicationsPage() {
 
       await loadApplications();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong.",
-      );
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setActionId("");
     }
@@ -146,8 +178,7 @@ export default function ManagerApplicationsPage() {
 
   // Apply status filter and search together.
   const visibleApplications = applications.filter((application) => {
-    const matchesFilter =
-      filter === "all" || application.status === filter;
+    const matchesFilter = filter === "all" || application.status === filter;
 
     const value = search.trim().toLowerCase();
 
@@ -201,10 +232,7 @@ export default function ManagerApplicationsPage() {
             disabled={loading}
             className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold shadow-sm hover:border-emerald-300 disabled:opacity-50"
           >
-            <RefreshCw
-              size={16}
-              className={loading ? "animate-spin" : ""}
-            />
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
         </header>
@@ -235,7 +263,11 @@ export default function ManagerApplicationsPage() {
 
         <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "Total applications", value: counts.total, icon: Building2 },
+            {
+              label: "Total applications",
+              value: counts.total,
+              icon: Building2,
+            },
             { label: "Pending", value: counts.pending, icon: Clock3 },
             { label: "Approved", value: counts.approved, icon: CheckCircle2 },
             { label: "Rejected", value: counts.rejected, icon: XCircle },
@@ -294,9 +326,7 @@ export default function ManagerApplicationsPage() {
                 >
                   {item}
                   {item !== "all" && (
-                    <span className="ml-2 opacity-75">
-                      {counts[item]}
-                    </span>
+                    <span className="ml-2 opacity-75">{counts[item]}</span>
                   )}
                 </button>
               ))}
@@ -316,9 +346,7 @@ export default function ManagerApplicationsPage() {
             <div className="px-5 py-16 text-center">
               <Building2 size={35} className="mx-auto text-gray-300" />
 
-              <h3 className="mt-4 font-bold">
-                No applications found
-              </h3>
+              <h3 className="mt-4 font-bold">No applications found</h3>
 
               <p className="mt-1 text-sm text-gray-500">
                 Try another filter or search term.
@@ -333,9 +361,7 @@ export default function ManagerApplicationsPage() {
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold">
-                        {application.businessName}
-                      </h3>
+                      <h3 className="font-bold">{application.businessName}</h3>
 
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusStyle(application.status)}`}
@@ -417,9 +443,7 @@ export default function ManagerApplicationsPage() {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-semibold">
-                  Business address
-                </p>
+                <p className="mb-2 text-sm font-semibold">Business address</p>
 
                 <p className="flex items-start gap-2 text-sm leading-6 text-gray-600">
                   <MapPin size={16} className="mt-1 shrink-0" />
@@ -466,9 +490,7 @@ export default function ManagerApplicationsPage() {
                     onClick={() => reviewApplication(selected, "reject")}
                     className="rounded-xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
-                    {actionId === selected._id
-                      ? "Processing..."
-                      : "Reject"}
+                    {actionId === selected._id ? "Processing..." : "Reject"}
                   </button>
 
                   <button
@@ -485,7 +507,6 @@ export default function ManagerApplicationsPage() {
               ) : (
                 <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
                   This application has already been {selected.status}.
-
                   {selected.adminNote && (
                     <p className="mt-2">
                       <strong>Admin note:</strong> {selected.adminNote}
