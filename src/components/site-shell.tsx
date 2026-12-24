@@ -3,7 +3,7 @@
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Leaf,
   ShoppingCart,
@@ -34,7 +34,6 @@ type DashboardLink = {
 };
 
 export function Navbar() {
-  const router = useRouter();
   const pathname = usePathname();
   const { data: session, isPending } = authClient.useSession();
 
@@ -60,16 +59,8 @@ export function Navbar() {
 
   const dashboardLinks: DashboardLink[] = isAdmin
     ? [
-        {
-          label: "Admin Dashboard",
-          href: "/admin",
-          icon: LayoutDashboard,
-        },
-        {
-          label: "Manage Orders",
-          href: "/admin/orders",
-          icon: ClipboardList,
-        },
+        { label: "Admin Dashboard", href: "/admin", icon: LayoutDashboard },
+        { label: "Manage Orders", href: "/admin/orders", icon: ClipboardList },
         {
           label: "Manager Applications",
           href: "/admin/manager-applications",
@@ -95,16 +86,8 @@ export function Navbar() {
           },
         ]
       : [
-          {
-            label: "My Dashboard",
-            href: "/dashboard",
-            icon: LayoutDashboard,
-          },
-          {
-            label: "My Orders",
-            href: "/dashboard/orders",
-            icon: ClipboardList,
-          },
+          { label: "My Dashboard", href: "/dashboard", icon: LayoutDashboard },
+          { label: "My Orders", href: "/dashboard/orders", icon: ClipboardList },
         ];
 
   const accountRole = isAdmin
@@ -151,15 +134,25 @@ export function Navbar() {
   };
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+
     setLoggingOut(true);
 
     try {
-      await authClient.signOut();
+      const result = await authClient.signOut();
+
+      if (result.error) {
+        throw new Error(result.error.message || "Logout failed.");
+      }
+
       closeMenus();
-      router.push("/");
-      router.refresh();
-    } catch {
+
+      // Reload with a fresh session after the server clears the cookie.
+      window.location.replace("/");
+    } catch (error) {
+      console.error("GreenBasket logout failed:", error);
       setLoggingOut(false);
+      window.alert("Unable to sign out. Please try again.");
     }
   };
 
@@ -181,7 +174,6 @@ export function Navbar() {
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eaf3e5] text-[#397b3c]">
             <Leaf size={23} />
           </span>
-
           <span className="text-xl font-extrabold tracking-tight text-[#244c2b]">
             Green<span className="text-[#75a85c]">Basket</span>
           </span>
@@ -210,7 +202,6 @@ export function Navbar() {
             className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[#334b35] transition hover:bg-[#f0f5ed]"
           >
             <ShoppingCart size={21} />
-
             {cartCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#397b3c] px-1 text-[10px] font-bold text-white">
                 {cartCount > 99 ? "99+" : cartCount}
@@ -240,11 +231,9 @@ export function Navbar() {
                       <p className="truncate text-sm font-bold text-[#244c2b]">
                         {user.name || "GreenBasket user"}
                       </p>
-
                       <p className="mt-1 truncate text-xs text-gray-500">
                         {user.email}
                       </p>
-
                       <span className="mt-2 inline-flex rounded-full bg-[#edf5e9] px-2.5 py-1 text-[11px] font-bold text-[#397b3c]">
                         {accountRole}
                       </span>
@@ -253,7 +242,6 @@ export function Navbar() {
                     <div className="py-2">
                       {dashboardLinks.map((link) => {
                         const Icon = link.icon;
-
                         return (
                           <Link
                             key={link.href}
@@ -294,7 +282,6 @@ export function Navbar() {
                 >
                   Log in
                 </Link>
-
                 <Link
                   href="/register"
                   className="rounded-xl bg-[#397b3c] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#2d6531]"
@@ -312,7 +299,6 @@ export function Navbar() {
             className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#334b35]"
           >
             <ShoppingCart size={21} />
-
             {cartCount > 0 && (
               <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#397b3c] px-1 text-[9px] font-bold text-white">
                 {cartCount > 99 ? "99+" : cartCount}
@@ -357,11 +343,9 @@ export function Navbar() {
                     <p className="text-sm font-bold text-[#244c2b]">
                       {user.name || "My account"}
                     </p>
-
                     <p className="py-1 text-xs text-gray-500">
                       {user.email}
                     </p>
-
                     <span className="inline-flex rounded-full bg-[#edf5e9] px-2.5 py-1 text-[11px] font-bold text-[#397b3c]">
                       {accountRole}
                     </span>
@@ -369,7 +353,6 @@ export function Navbar() {
 
                   {dashboardLinks.map((link) => {
                     const Icon = link.icon;
-
                     return (
                       <Link
                         key={link.href}
@@ -406,7 +389,6 @@ export function Navbar() {
                   >
                     Log in
                   </Link>
-
                   <Link
                     href="/register"
                     onClick={closeMenus}
@@ -433,12 +415,10 @@ export function Footer() {
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#b8d69f]">
                 <Leaf size={23} />
               </span>
-
               <span className="text-xl font-extrabold">
                 Green<span className="text-[#a9cf88]">Basket</span>
               </span>
             </Link>
-
             <p className="mt-5 max-w-sm text-sm leading-7 text-white/65">
               Fresh groceries, everyday essentials, and a simpler way to shop.
               Bringing quality products closer to your everyday life.
@@ -447,16 +427,11 @@ export function Footer() {
 
           <div>
             <h3 className="text-sm font-bold">Explore</h3>
-
             <div className="mt-5 flex flex-col gap-3 text-sm text-white/65">
-              <Link href="/" className="transition hover:text-white">
-                Home
-              </Link>
-
+              <Link href="/" className="transition hover:text-white">Home</Link>
               <Link href="/shop" className="transition hover:text-white">
                 Shop groceries
               </Link>
-
               <Link href="/cart" className="transition hover:text-white">
                 Shopping cart
               </Link>
@@ -465,16 +440,13 @@ export function Footer() {
 
           <div>
             <h3 className="text-sm font-bold">Your account</h3>
-
             <div className="mt-5 flex flex-col gap-3 text-sm text-white/65">
               <Link href="/login" className="transition hover:text-white">
                 Log in
               </Link>
-
               <Link href="/register" className="transition hover:text-white">
                 Create account
               </Link>
-
               <Link
                 href="/manager-application"
                 className="transition hover:text-white"
@@ -500,11 +472,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <Suspense fallback={<div className="h-[76px]" />}>
         <Navbar />
       </Suspense>
-
       <div className="flex-1">{children}</div>
-
       <Footer />
-
       <AIGroceryAssistant />
     </>
   );
