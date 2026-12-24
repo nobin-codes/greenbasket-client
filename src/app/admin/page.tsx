@@ -2,10 +2,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
-  ArrowDownRight,
-  ArrowUpRight,
+  ArrowRight,
   Banknote,
   Boxes,
   Building2,
@@ -20,7 +20,9 @@ import {
   XCircle,
 } from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/$/, "");
 
 type Overview = {
   users: {
@@ -58,6 +60,37 @@ const formatMoney = (value: number) =>
     currency: "BDT",
     maximumFractionDigits: 0,
   }).format(value || 0);
+
+const quickActions = [
+  {
+    title: "Manage orders",
+    description: "Review orders and update their delivery status.",
+    href: "/admin/orders",
+    icon: ShoppingBag,
+    color: "bg-orange-50 text-orange-600",
+  },
+  {
+    title: "Manager applications",
+    description: "Review and approve store manager applications.",
+    href: "/admin/manager-applications",
+    icon: Building2,
+    color: "bg-violet-50 text-violet-600",
+  },
+  {
+    title: "Browse products",
+    description: "View products currently listed in the marketplace.",
+    href: "/shop",
+    icon: Package,
+    color: "bg-emerald-50 text-emerald-600",
+  },
+  {
+    title: "View marketplace",
+    description: "Visit the customer-facing GreenBasket website.",
+    href: "/",
+    icon: Store,
+    color: "bg-blue-50 text-blue-600",
+  },
+];
 
 export default function AdminDashboardPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -101,12 +134,12 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-  const timer = window.setTimeout(() => {
-    void loadOverview();
-  }, 0);
+    const timer = window.setTimeout(() => {
+      void loadOverview();
+    }, 0);
 
-  return () => window.clearTimeout(timer);
-}, [loadOverview, reload]);
+    return () => window.clearTimeout(timer);
+  }, [loadOverview, reload]);
 
   const stats = overview
     ? [
@@ -155,7 +188,7 @@ export default function AdminDashboardPage() {
   const totalOrders = overview?.orders.total || 0;
 
   return (
-    <main className="min-h-screen bg-[#f7f8f5] px-4 py-8 text-[#17251d] sm:px-6 lg:px-10">
+    <main className="min-h-screen bg-[#f7f8f5] px-4 pb-10 pt-28 text-[#17251d] sm:px-6 sm:pt-32 lg:px-10">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div>
@@ -163,19 +196,18 @@ export default function AdminDashboardPage() {
               <LayoutDashboard size={16} />
               GreenBasket Administration
             </div>
+
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
               Dashboard overview
             </h1>
+
             <p className="mt-2 text-sm text-gray-500">
-              Monitor your marketplace, users, products and orders.
+              Monitor and manage your GreenBasket marketplace.
             </p>
           </div>
 
           <button
-            onClick={() => {
-              setLoading(true);
-              setReload((value) => value + 1);
-            }}
+            onClick={() => setReload((value) => value + 1)}
             disabled={loading}
             className="inline-flex w-fit items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -195,11 +227,10 @@ export default function AdminDashboardPage() {
                 <p className="mt-1 text-sm text-red-700">{error}</p>
               </div>
             </div>
+
             <button
-              onClick={() => {
-                setLoading(true);
-                setReload((value) => value + 1);
-              }}
+              onClick={() => setReload((value) => value + 1)}
+              disabled={loading}
               className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
             >
               Try again
@@ -220,6 +251,7 @@ export default function AdminDashboardPage() {
           </div>
         ) : overview ? (
           <>
+            {/* Overview statistics */}
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {stats.map((stat) => {
                 const Icon = stat.icon;
@@ -237,16 +269,61 @@ export default function AdminDashboardPage() {
                         <Icon size={20} />
                       </div>
                     </div>
+
                     <p className="mt-5 text-3xl font-bold tracking-tight">
                       {stat.value}
                     </p>
-                    <p className="mt-1 text-xs text-gray-500">{stat.detail}</p>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      {stat.detail}
+                    </p>
                   </article>
                 );
               })}
             </section>
 
-            <section className="mt-6 grid gap-6 lg:grid-cols-3">
+            {/* Quick navigation */}
+            <section className="mt-8">
+              <div className="mb-4">
+                <h2 className="text-xl font-bold">Quick actions</h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  Go directly to your marketplace management pages.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {quickActions.map((action) => {
+                  const Icon = action.icon;
+
+                  return (
+                    <Link
+                      key={action.href}
+                      href={action.href}
+                      className="group flex min-h-36 items-start justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-md"
+                    >
+                      <div>
+                        <div className={`mb-4 inline-flex rounded-xl p-2.5 ${action.color}`}>
+                          <Icon size={20} />
+                        </div>
+
+                        <h3 className="font-bold">{action.title}</h3>
+                        <p className="mt-1 text-xs leading-5 text-gray-500">
+                          {action.description}
+                        </p>
+                      </div>
+
+                      <ArrowRight
+                        size={18}
+                        className="mt-1 shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-emerald-700"
+                      />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Orders and revenue */}
+            <section className="mt-8 grid gap-6 lg:grid-cols-3">
               <article className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-2">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -255,6 +332,7 @@ export default function AdminDashboardPage() {
                       Current order status breakdown
                     </p>
                   </div>
+
                   <div className="rounded-xl bg-orange-50 p-3 text-orange-600">
                     <Boxes size={21} />
                   </div>
@@ -277,6 +355,7 @@ export default function AdminDashboardPage() {
                             {formatNumber(status.value)}
                           </span>
                         </div>
+
                         <div className="h-2.5 overflow-hidden rounded-full bg-gray-100">
                           <div
                             className={`h-full rounded-full transition-all duration-700 ${status.color}`}
@@ -295,6 +374,7 @@ export default function AdminDashboardPage() {
                       {formatNumber(overview.orders.total)}
                     </p>
                   </div>
+
                   <div>
                     <p className="text-xs text-gray-500">Paid orders</p>
                     <p className="mt-1 text-xl font-bold text-emerald-600">
@@ -302,6 +382,13 @@ export default function AdminDashboardPage() {
                     </p>
                   </div>
                 </div>
+
+                <Link
+                  href="/admin/orders"
+                  className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                >
+                  Manage all orders <ArrowRight size={16} />
+                </Link>
               </article>
 
               <article className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -312,6 +399,7 @@ export default function AdminDashboardPage() {
                       From successful payments
                     </p>
                   </div>
+
                   <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
                     <Banknote size={21} />
                   </div>
@@ -320,6 +408,7 @@ export default function AdminDashboardPage() {
                 <p className="mt-8 break-words text-3xl font-bold tracking-tight text-emerald-700">
                   {formatMoney(overview.revenue)}
                 </p>
+
                 <div className="mt-4 flex items-center gap-2 text-xs text-gray-500">
                   <CheckCircle2 size={15} className="text-emerald-600" />
                   Based on orders marked as paid
@@ -327,12 +416,14 @@ export default function AdminDashboardPage() {
 
                 <div className="mt-8 rounded-xl bg-[#f5f8f3] p-4">
                   <p className="text-sm font-semibold">Payment summary</p>
+
                   <div className="mt-3 flex items-center justify-between text-sm">
                     <span className="text-gray-500">Paid orders</span>
                     <span className="font-semibold">
                       {formatNumber(overview.orders.paid)}
                     </span>
                   </div>
+
                   <div className="mt-2 flex items-center justify-between text-sm">
                     <span className="text-gray-500">Unpaid orders</span>
                     <span className="font-semibold">
@@ -348,36 +439,54 @@ export default function AdminDashboardPage() {
               </article>
             </section>
 
-            <section className="mt-6 grid gap-6 md:grid-cols-2">
-              <article className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
-                    <Building2 size={21} />
+            {/* Manager applications and marketplace health */}
+            <section className="mt-8 grid gap-6 md:grid-cols-2">
+              <Link
+                href="/admin/manager-applications"
+                className="group block rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
+                      <Building2 size={21} />
+                    </div>
+
+                    <div>
+                      <h2 className="font-bold">Manager applications</h2>
+                      <p className="text-sm text-gray-500">
+                        Review store applications
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="font-bold">Manager applications</h2>
-                    <p className="text-sm text-gray-500">
-                      Applications awaiting review
-                    </p>
-                  </div>
+
+                  <ArrowRight
+                    size={18}
+                    className="shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-violet-700"
+                  />
                 </div>
+
                 <p className="mt-6 text-3xl font-bold">
                   {formatNumber(overview.applications.pending)}
                 </p>
+
                 <p className="mt-1 text-sm text-gray-500">
                   Pending applications
                 </p>
+
                 <div className="mt-5 flex items-center gap-2 text-sm font-medium text-amber-600">
                   <Clock3 size={16} />
-                  Requires admin review
+                  {overview.applications.pending > 0
+                    ? "Requires admin review"
+                    : "No pending applications"}
                 </div>
-              </article>
+              </Link>
 
               <article className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
                     <Activity size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-bold">Marketplace health</h2>
                     <p className="text-sm text-gray-500">
@@ -393,18 +502,21 @@ export default function AdminDashboardPage() {
                       {formatNumber(overview.products.active)}
                     </p>
                   </div>
+
                   <div>
                     <p className="text-xs text-gray-500">Inactive products</p>
                     <p className="mt-1 text-2xl font-bold text-gray-700">
                       {formatNumber(overview.products.inactive)}
                     </p>
                   </div>
+
                   <div>
                     <p className="text-xs text-gray-500">Customers</p>
                     <p className="mt-1 text-xl font-bold">
                       {formatNumber(overview.users.customers)}
                     </p>
                   </div>
+
                   <div>
                     <p className="text-xs text-gray-500">Administrators</p>
                     <p className="mt-1 text-xl font-bold">
