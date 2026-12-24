@@ -70,6 +70,13 @@ const quickActions = [
     color: "bg-orange-50 text-orange-600",
   },
   {
+    title: "Manage managers",
+    description: "View store managers and control account access.",
+    href: "/admin/managers",
+    icon: Users,
+    color: "bg-blue-50 text-blue-600",
+  },
+  {
     title: "Manager applications",
     description: "Review and approve store manager applications.",
     href: "/admin/manager-applications",
@@ -251,7 +258,6 @@ export default function AdminDashboardPage() {
           </div>
         ) : overview ? (
           <>
-            {/* Overview statistics */}
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {stats.map((stat) => {
                 const Icon = stat.icon;
@@ -282,7 +288,6 @@ export default function AdminDashboardPage() {
               })}
             </section>
 
-            {/* Quick navigation */}
             <section className="mt-8">
               <div className="mb-4">
                 <h2 className="text-xl font-bold">Quick actions</h2>
@@ -291,7 +296,7 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 {quickActions.map((action) => {
                   const Icon = action.icon;
 
@@ -322,7 +327,6 @@ export default function AdminDashboardPage() {
               </div>
             </section>
 
-            {/* Orders and revenue */}
             <section className="mt-8 grid gap-6 lg:grid-cols-3">
               <article className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-2">
                 <div className="flex items-center justify-between gap-3">
@@ -439,7 +443,6 @@ export default function AdminDashboardPage() {
               </article>
             </section>
 
-            {/* Manager applications and marketplace health */}
             <section className="mt-8 grid gap-6 md:grid-cols-2">
               <Link
                 href="/admin/manager-applications"
