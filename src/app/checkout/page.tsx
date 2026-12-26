@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -53,6 +53,13 @@ type CustomerOrder = {
   stripeSessionId?: string;
 };
 
+type ApiResponse<T> = {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  data?: T;
+};
+
 const initialForm: DeliveryForm = {
   customerName: "",
   phone: "",
@@ -82,6 +89,7 @@ function readCart(): CartItem[] {
         typeof item.name === "string" &&
         typeof item.price === "number" &&
         Number.isFinite(item.price) &&
+        item.price >= 0 &&
         typeof item.quantity === "number" &&
         Number.isInteger(item.quantity) &&
         item.quantity > 0
@@ -97,6 +105,17 @@ function clearCart() {
   window.dispatchEvent(new Event("greenbasket-cart-updated"));
 }
 
+function getErrorMessage(
+  result: ApiResponse<unknown>,
+  fallback: string,
+) {
+  return (
+    (typeof result.message === "string" && result.message) ||
+    (typeof result.error === "string" && result.error) ||
+    fallback
+  );
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
 
@@ -108,7 +127,10 @@ export default function CheckoutPage() {
   )?.accountType;
 
   const isCustomer = accountType === "customer";
-  const accessDenied = Boolean(session && !sessionPending && !isCustomer);
+
+  const accessDenied = Boolean(
+    session && !sessionPending && !isCustomer,
+  );
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [form, setForm] = useState<DeliveryForm>(initialForm);
@@ -122,7 +144,34 @@ export default function CheckoutPage() {
   const [confirmedPayment, setConfirmedPayment] =
     useState<PaymentResult>("cod");
 
-  // Redirect guests to login and preserve the intended destination.
+  const subtotal = useMemo(
+    () =>
+      cart.reduce(
+        (total, item) => total + item.price * item.quantity,
+        0,
+      ),
+    [cart],
+  );
+
+  const totalItems = useMemo(
+    () => cart.reduce((total, item) => total + item.quantity, 0),
+    [cart],
+  );
+
+  const updateField = useCallback(
+    <K extends keyof DeliveryForm>(
+      field: K,
+      value: DeliveryForm[K],
+    ) => {
+      setForm((current) => ({
+        ...current,
+        [field]: value,
+      }));
+    },
+    [],
+  );
+
+  // Redirect guests to login.
   useEffect(() => {
     if (sessionPending || session) return;
 
@@ -139,12 +188,13 @@ export default function CheckoutPage() {
     );
   }, [session, sessionPending, router]);
 
-  // Initialize cart and verify Stripe payment using the backend.
+  // Initialize cart and verify Stripe payments.
   useEffect(() => {
     if (sessionPending || !session || !isCustomer) return;
 
     let cancelled = false;
     let initialTimer: ReturnType<typeof setTimeout> | undefined;
+    let verificationTimer: ReturnType<typeof setTimeout> | undefined;
 
     const initialize = async () => {
       const params = new URLSearchParams(window.location.search);
@@ -162,7 +212,7 @@ export default function CheckoutPage() {
           let verifiedOrder: CustomerOrder | null = null;
           let verificationRequestFailed = false;
 
-          // Give the Stripe webhook time to update the order.
+          // Verify payment with the backend.
           for (let attempt = 0; attempt < 15; attempt++) {
             if (cancelled) return;
 
@@ -186,14 +236,15 @@ export default function CheckoutPage() {
               if (!response.ok) {
                 verificationRequestFailed = true;
               } else {
-                const result = await response.json();
+                const result =
+                  (await response.json()) as ApiResponse<CustomerOrder[]>;
 
-                if (result?.success && Array.isArray(result.data)) {
+                if (Array.isArray(result.data)) {
                   verificationRequestFailed = false;
 
                   verifiedOrder =
                     result.data.find(
-                      (order: CustomerOrder) =>
+                      (order) =>
                         order.stripeSessionId === stripeSessionId &&
                         order.paymentStatus === "paid" &&
                         typeof order._id === "string",
@@ -208,10 +259,10 @@ export default function CheckoutPage() {
               verificationRequestFailed = true;
             }
 
-            if (attempt < 14) {
-              await new Promise((resolve) =>
-                setTimeout(resolve, 2000),
-              );
+            if (attempt < 14 && !cancelled) {
+              await new Promise<void>((resolve) => {
+                verificationTimer = setTimeout(resolve, 2000);
+              });
             }
           }
 
@@ -271,65 +322,55 @@ export default function CheckoutPage() {
       if (initialTimer) {
         clearTimeout(initialTimer);
       }
+
+      if (verificationTimer) {
+        clearTimeout(verificationTimer);
+      }
     };
   }, [session, sessionPending, isCustomer, router]);
 
-  const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
-  );
-
-  const totalItems = cart.reduce(
-    (sum, item) => sum + item.quantity,
-    0,
-  );
-
-  const updateField = (field: keyof DeliveryForm, value: string) => {
-    setForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
-  };
-
+  // Submit COD order or create Stripe Checkout session.
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (submitting) return;
 
-    if (sessionPending) {
-      setError("Please wait while we verify your account.");
-      return;
-    }
-
-    if (!session) {
-      router.push(
-        `/login?callbackURL=${encodeURIComponent("/checkout")}`,
-      );
-      return;
-    }
-
-    if (!isCustomer) {
-      setError("Checkout is available only for customer accounts.");
-      return;
-    }
-
     setError("");
 
     if (!cart.length) {
-      setError("Your cart is empty. Add some products before checkout.");
+      setError("Your cart is empty. Add products before checkout.");
       return;
     }
 
+    const customerName = form.customerName.trim();
+    const phone = form.phone.trim();
+    const address = form.address.trim();
+    const city = form.city.trim();
+    const postalCode = form.postalCode.trim();
+    const notes = form.notes.trim();
+
     if (
-      cart.some(
-        (item) =>
-          !item.productId ||
-          !Number.isInteger(item.quantity) ||
-          item.quantity < 1,
-      )
+      customerName.length < 2 ||
+      phone.length < 7 ||
+      address.length < 5 ||
+      !city
     ) {
+      setError("Please enter valid delivery information.");
+      return;
+    }
+
+    const invalidCartItem = cart.some(
+      (item) =>
+        !item.productId ||
+        !Number.isFinite(item.quantity) ||
+        item.quantity <= 0 ||
+        !Number.isFinite(item.price) ||
+        item.price < 0,
+    );
+
+    if (invalidCartItem) {
       setError(
-        "Your cart contains an invalid product. Please update your cart.",
+        "Your cart contains an invalid product. Please update your cart and try again.",
       );
       return;
     }
@@ -344,7 +385,12 @@ export default function CheckoutPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          ...form,
+          customerName,
+          phone,
+          address,
+          city,
+          postalCode,
+          notes,
           paymentMethod,
           items: cart.map((item) => ({
             productId: item.productId,
@@ -353,59 +399,63 @@ export default function CheckoutPage() {
         }),
       });
 
-      const result = await response.json().catch(() => null);
+      const result =
+        (await response.json()) as ApiResponse<{
+          _id?: string;
+          paymentUrl?: string;
+          stripeSessionId?: string;
+        }>;
 
-      if (response.status === 401) {
-        router.push(
-          `/login?callbackURL=${encodeURIComponent("/checkout")}`,
-        );
-        return;
-      }
-
-      if (response.status === 403) {
-        setError(
-          result?.message ||
-            "Your account does not have permission to place this order.",
-        );
-        return;
-      }
-
-      if (!response.ok || !result?.success) {
+      if (!response.ok || !result.success || !result.data) {
         throw new Error(
-          result?.message ||
+          getErrorMessage(
+            result,
             "Unable to place your order. Please try again.",
+          ),
         );
       }
 
-      const createdOrderId =
-        typeof result.data?._id === "string"
-          ? result.data._id
-          : "";
-
+      // Stripe: redirect to hosted Checkout.
+      // Keep the cart until backend verification succeeds.
       if (paymentMethod === "stripe") {
-        const paymentUrl = result.data?.paymentUrl;
+        const paymentUrl = result.data.paymentUrl;
 
-        if (
-          typeof paymentUrl !== "string" ||
-          !/^https:\/\//i.test(paymentUrl)
-        ) {
+        if (typeof paymentUrl !== "string" || !paymentUrl) {
           throw new Error(
-            "The server created a payment request but did not return a valid Stripe checkout URL. Check your orders before trying again.",
+            "Stripe Checkout URL was not returned by the server. Please try again.",
           );
         }
 
-        // Keep the cart until the backend confirms successful payment.
-        window.location.assign(paymentUrl);
+        let parsedPaymentUrl: URL;
+
+        try {
+          parsedPaymentUrl = new URL(paymentUrl);
+        } catch {
+          throw new Error("The Stripe Checkout URL is invalid.");
+        }
+
+        if (parsedPaymentUrl.protocol !== "https:") {
+          throw new Error(
+            "The Stripe Checkout URL is not secure. Please contact support.",
+          );
+        }
+
+        window.location.assign(parsedPaymentUrl.toString());
         return;
       }
 
-      if (!createdOrderId) {
+      // COD: order created successfully.
+      const createdOrderId = result.data._id;
+
+      if (
+        typeof createdOrderId !== "string" ||
+        !createdOrderId
+      ) {
         throw new Error(
-          "The server did not return an order reference. Please check your orders before retrying.",
+          "The order was created, but the server did not return an order reference. Please check your orders.",
         );
       }
 
-      // Clear the cart only after successful COD order creation.
       clearCart();
       setCart([]);
       setOrderId(createdOrderId);
@@ -421,20 +471,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (sessionPending || loading || !session) {
-    return (
-      <main className="min-h-[70vh] bg-[#fafaf7] px-5 py-16">
-        <div className="mx-auto max-w-6xl animate-pulse">
-          <div className="mb-8 h-9 w-56 rounded-lg bg-gray-200" />
-          <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
-            <div className="h-[500px] rounded-2xl bg-gray-200" />
-            <div className="h-80 rounded-2xl bg-gray-200" />
-          </div>
-        </div>
-      </main>
-    );
-  }
-
+  // Account access protection must come before loading.
   if (accessDenied) {
     return (
       <main className="flex min-h-[70vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
@@ -463,6 +500,23 @@ export default function CheckoutPage() {
     );
   }
 
+  // Loading state.
+  if (sessionPending || loading || !session) {
+    return (
+      <main className="min-h-[70vh] bg-[#fafaf7] px-5 py-16">
+        <div className="mx-auto max-w-6xl animate-pulse">
+          <div className="mb-8 h-9 w-56 rounded-lg bg-gray-200" />
+
+          <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
+            <div className="h-[500px] rounded-2xl bg-gray-200" />
+            <div className="h-80 rounded-2xl bg-gray-200" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // Order confirmation.
   if (orderId) {
     return (
       <main className="flex min-h-[75vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
@@ -534,6 +588,7 @@ export default function CheckoutPage() {
     );
   }
 
+  // Empty cart.
   if (!cart.length) {
     return (
       <main className="flex min-h-[70vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
@@ -602,6 +657,7 @@ export default function CheckoutPage() {
           className="grid items-start gap-8 lg:grid-cols-[1fr_370px]"
         >
           <div className="space-y-6">
+            {/* Delivery information */}
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="mb-6 flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
@@ -623,6 +679,7 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     Full name *
                   </span>
+
                   <input
                     required
                     minLength={2}
@@ -641,13 +698,16 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     Phone number *
                   </span>
+
                   <input
                     required
                     type="tel"
                     minLength={7}
                     maxLength={20}
                     value={form.phone}
-                    onChange={(e) => updateField("phone", e.target.value)}
+                    onChange={(e) =>
+                      updateField("phone", e.target.value)
+                    }
                     placeholder="+880 1XXXXXXXXX"
                     autoComplete="tel"
                     className="w-full rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
@@ -658,11 +718,14 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     City *
                   </span>
+
                   <input
                     required
                     maxLength={80}
                     value={form.city}
-                    onChange={(e) => updateField("city", e.target.value)}
+                    onChange={(e) =>
+                      updateField("city", e.target.value)
+                    }
                     placeholder="Your city"
                     autoComplete="address-level2"
                     className="w-full rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
@@ -673,13 +736,16 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     Full delivery address *
                   </span>
+
                   <textarea
                     required
                     minLength={5}
                     maxLength={500}
                     rows={3}
                     value={form.address}
-                    onChange={(e) => updateField("address", e.target.value)}
+                    onChange={(e) =>
+                      updateField("address", e.target.value)
+                    }
                     placeholder="House, road, area and delivery instructions"
                     autoComplete="street-address"
                     className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
@@ -690,6 +756,7 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     Postal code
                   </span>
+
                   <input
                     maxLength={15}
                     value={form.postalCode}
@@ -706,11 +773,14 @@ export default function CheckoutPage() {
                   <span className="mb-2 block text-sm font-medium text-gray-700">
                     Order notes
                   </span>
+
                   <textarea
                     rows={2}
                     maxLength={500}
                     value={form.notes}
-                    onChange={(e) => updateField("notes", e.target.value)}
+                    onChange={(e) =>
+                      updateField("notes", e.target.value)
+                    }
                     placeholder="Optional instructions for your delivery"
                     className="w-full resize-y rounded-xl border border-gray-200 px-4 py-3.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
                   />
@@ -718,6 +788,7 @@ export default function CheckoutPage() {
               </div>
             </section>
 
+            {/* Payment method */}
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
@@ -791,6 +862,7 @@ export default function CheckoutPage() {
               )}
             </section>
 
+            {/* Error message */}
             {error && (
               <div
                 role="alert"
@@ -802,6 +874,7 @@ export default function CheckoutPage() {
             )}
           </div>
 
+          {/* Order summary */}
           <aside className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7 lg:sticky lg:top-6">
             <h2 className="text-lg font-bold text-[#202c20]">
               Order summary
@@ -829,6 +902,7 @@ export default function CheckoutPage() {
                     <p className="truncate text-sm font-semibold text-[#202c20]">
                       {item.name}
                     </p>
+
                     <p className="mt-1 text-xs text-gray-400">
                       {item.quantity} × {money(item.price)}
                     </p>
@@ -846,6 +920,7 @@ export default function CheckoutPage() {
                 <span className="text-gray-500">
                   Subtotal ({totalItems} items)
                 </span>
+
                 <span className="font-semibold text-[#202c20]">
                   {money(subtotal)}
                 </span>
@@ -853,6 +928,7 @@ export default function CheckoutPage() {
 
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Delivery fee</span>
+
                 <span className="text-xs text-gray-400">
                   Confirmed later
                 </span>
@@ -862,6 +938,7 @@ export default function CheckoutPage() {
                 <span className="font-bold text-[#202c20]">
                   Estimated total
                 </span>
+
                 <span className="text-xl font-bold text-[#397b3c]">
                   {money(subtotal)}
                 </span>
@@ -881,6 +958,7 @@ export default function CheckoutPage() {
               {submitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
+
                   {paymentMethod === "stripe"
                     ? "Connecting to Stripe..."
                     : "Placing your order..."}
@@ -890,6 +968,7 @@ export default function CheckoutPage() {
                   {paymentMethod === "stripe"
                     ? "Continue to Stripe"
                     : "Place order"}
+
                   <ArrowRight size={17} />
                 </>
               )}
