@@ -24,41 +24,41 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  setError("");
+  setLoading(true);
 
-  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError("");
-    setLoading(true);
+  const requestedURL = new URLSearchParams(window.location.search).get(
+    "callbackURL",
+  );
 
-    try {
-      const result = await authClient.signIn.email({
-        email,
-        password,
-        callbackURL: "/",
-      });
+  const safeCallbackURL =
+    requestedURL?.startsWith("/") && !requestedURL.startsWith("//")
+      ? requestedURL
+      : "/";
 
-      if (result.error) {
-        throw new Error(result.error.message || "Invalid email or password.");
-      }
+  try {
+    const result = await authClient.signIn.email({
+      email,
+      password,
+      callbackURL: safeCallbackURL,
+    });
 
-      const callbackURL = new URLSearchParams(window.location.search).get(
-        "callbackURL",
-      );
-
-      router.push(
-        callbackURL?.startsWith("/") && !callbackURL.startsWith("//")
-          ? callbackURL
-          : "/",
-      );
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to sign in. Try again.",
-      );
-    } finally {
-      setLoading(false);
+    if (result.error) {
+      throw new Error(result.error.message || "Invalid email or password.");
     }
-  };
+
+    router.replace(safeCallbackURL);
+    router.refresh();
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Unable to sign in. Try again.",
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleGoogleLogin = async () => {
     setError("");
