@@ -35,7 +35,7 @@ type CartItem = {
   unit: string;
 };
 
-type PaymentMethod = "cod" | "sslcommerz";
+type PaymentMethod = "cod" | "stripe";
 type PaymentResult = "cod" | "online";
 
 type DeliveryForm = {
@@ -45,6 +45,12 @@ type DeliveryForm = {
   city: string;
   postalCode: string;
   notes: string;
+};
+
+type CustomerOrder = {
+  _id: string;
+  paymentStatus?: string;
+  stripeSessionId?: string;
 };
 
 const initialForm: DeliveryForm = {
@@ -133,23 +139,99 @@ export default function CheckoutPage() {
     );
   }, [session, sessionPending, router]);
 
-  // Initialize cart and process payment gateway callbacks.
-  // The timeout keeps state updates outside the synchronous effect body.
+  // Initialize cart and verify Stripe payment using the backend.
   useEffect(() => {
     if (sessionPending || !session || !isCustomer) return;
 
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    let initialTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const initialize = async () => {
       const params = new URLSearchParams(window.location.search);
       const paymentStatus = params.get("payment");
 
       if (paymentStatus === "success") {
-        // The backend must verify payment before redirecting here.
-        const returnedOrderId = params.get("orderId");
+        const stripeSessionId = params.get("session_id");
 
-        clearCart();
-        setCart([]);
-        setOrderId(returnedOrderId || "Payment verified");
-        setConfirmedPayment("online");
+        if (!stripeSessionId) {
+          setCart(readCart());
+          setError(
+            "The Stripe payment reference is missing. Please check your orders before trying again.",
+          );
+        } else {
+          let verifiedOrder: CustomerOrder | null = null;
+          let verificationRequestFailed = false;
+
+          // Give the Stripe webhook time to update the order.
+          for (let attempt = 0; attempt < 15; attempt++) {
+            if (cancelled) return;
+
+            try {
+              const response = await fetch(
+                `${API_URL}/api/orders/my-orders`,
+                {
+                  method: "GET",
+                  credentials: "include",
+                  cache: "no-store",
+                },
+              );
+
+              if (response.status === 401) {
+                router.replace(
+                  `/login?callbackURL=${encodeURIComponent("/checkout")}`,
+                );
+                return;
+              }
+
+              if (!response.ok) {
+                verificationRequestFailed = true;
+              } else {
+                const result = await response.json();
+
+                if (result?.success && Array.isArray(result.data)) {
+                  verificationRequestFailed = false;
+
+                  verifiedOrder =
+                    result.data.find(
+                      (order: CustomerOrder) =>
+                        order.stripeSessionId === stripeSessionId &&
+                        order.paymentStatus === "paid" &&
+                        typeof order._id === "string",
+                    ) || null;
+
+                  if (verifiedOrder) break;
+                } else {
+                  verificationRequestFailed = true;
+                }
+              }
+            } catch {
+              verificationRequestFailed = true;
+            }
+
+            if (attempt < 14) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, 2000),
+              );
+            }
+          }
+
+          if (cancelled) return;
+
+          if (verifiedOrder) {
+            clearCart();
+            setCart([]);
+            setOrderId(verifiedOrder._id);
+            setConfirmedPayment("online");
+          } else {
+            setCart(readCart());
+
+            setError(
+              verificationRequestFailed
+                ? "We could not verify your payment with the server. Your cart is saved. Please check your orders before retrying."
+                : "Your payment is not confirmed yet. Your cart is saved. Please check your orders shortly. Do not submit another payment until you confirm the order status.",
+            );
+          }
+        }
 
         window.history.replaceState({}, "", "/checkout");
       } else {
@@ -161,11 +243,11 @@ export default function CheckoutPage() {
           );
         } else if (paymentStatus === "cancelled") {
           setError(
-            "You cancelled the payment. Your cart is still saved.",
+            "You cancelled the Stripe payment. Your cart is still saved.",
           );
         } else if (paymentStatus === "verification_failed") {
           setError(
-            "We could not verify your payment. Please contact support before placing another order.",
+            "We could not verify your payment. Your cart is saved. Please check your orders before retrying.",
           );
         }
 
@@ -174,11 +256,23 @@ export default function CheckoutPage() {
         }
       }
 
-      setLoading(false);
+      if (!cancelled) {
+        setLoading(false);
+      }
+    };
+
+    initialTimer = setTimeout(() => {
+      void initialize();
     }, 0);
 
-    return () => window.clearTimeout(timer);
-  }, [session, sessionPending, isCustomer]);
+    return () => {
+      cancelled = true;
+
+      if (initialTimer) {
+        clearTimeout(initialTimer);
+      }
+    };
+  }, [session, sessionPending, isCustomer, router]);
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -288,7 +382,7 @@ export default function CheckoutPage() {
           ? result.data._id
           : "";
 
-      if (paymentMethod === "sslcommerz") {
+      if (paymentMethod === "stripe") {
         const paymentUrl = result.data?.paymentUrl;
 
         if (
@@ -296,7 +390,7 @@ export default function CheckoutPage() {
           !/^https:\/\//i.test(paymentUrl)
         ) {
           throw new Error(
-            "The payment gateway did not return a valid payment URL. Please contact support before retrying.",
+            "The server created a payment request but did not return a valid Stripe checkout URL. Check your orders before trying again.",
           );
         }
 
@@ -387,7 +481,7 @@ export default function CheckoutPage() {
 
           <p className="mt-4 text-sm leading-7 text-gray-500">
             {confirmedPayment === "online"
-              ? "Your online payment has been verified. Your order is confirmed."
+              ? "Your Stripe payment has been verified. Your order is confirmed."
               : "Your order has been placed successfully. You can pay when your groceries arrive."}
           </p>
 
@@ -402,7 +496,7 @@ export default function CheckoutPage() {
             {confirmedPayment === "online" ? (
               <>
                 <CreditCard size={17} />
-                Paid online
+                Paid with Stripe
               </>
             ) : (
               <>
@@ -667,10 +761,10 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   disabled={submitting}
-                  aria-pressed={paymentMethod === "sslcommerz"}
-                  onClick={() => setPaymentMethod("sslcommerz")}
+                  aria-pressed={paymentMethod === "stripe"}
+                  onClick={() => setPaymentMethod("stripe")}
                   className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                    paymentMethod === "sslcommerz"
+                    paymentMethod === "stripe"
                       ? "border-[#397b3c] bg-[#f5f9f1] ring-1 ring-[#397b3c]"
                       : "border-gray-200 hover:border-gray-300"
                   }`}
@@ -678,21 +772,21 @@ export default function CheckoutPage() {
                   <div className="flex items-center gap-2">
                     <CreditCard size={19} className="text-[#397b3c]" />
                     <span className="text-sm font-semibold text-[#202c20]">
-                      Online Payment
+                      Stripe Payment
                     </span>
                   </div>
 
                   <p className="mt-2 text-xs leading-5 text-gray-500">
-                    Pay securely through SSLCommerz.
+                    Pay securely through Stripe Checkout.
                   </p>
                 </button>
               </div>
 
-              {paymentMethod === "sslcommerz" && (
+              {paymentMethod === "stripe" && (
                 <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-                  You will be redirected to the secure payment gateway to
-                  complete your payment. Your cart will remain saved until
-                  payment is verified.
+                  You will be redirected to Stripe Checkout to complete
+                  your payment. Your cart will remain saved until the
+                  server verifies your payment.
                 </p>
               )}
             </section>
@@ -787,14 +881,14 @@ export default function CheckoutPage() {
               {submitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  {paymentMethod === "sslcommerz"
-                    ? "Connecting to payment..."
+                  {paymentMethod === "stripe"
+                    ? "Connecting to Stripe..."
                     : "Placing your order..."}
                 </>
               ) : (
                 <>
-                  {paymentMethod === "sslcommerz"
-                    ? "Continue to payment"
+                  {paymentMethod === "stripe"
+                    ? "Continue to Stripe"
                     : "Place order"}
                   <ArrowRight size={17} />
                 </>
