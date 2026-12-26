@@ -2,7 +2,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -122,9 +128,20 @@ export default function CheckoutPage() {
   const { data: session, isPending: sessionPending } =
     authClient.useSession();
 
+  // GreenBasket may expose the user's role as either "role"
+  // or "accountType", depending on the auth configuration.
+  const user = session?.user as
+    | {
+        role?: string;
+        accountType?: string;
+      }
+    | undefined;
+
   const accountType = (
-    session?.user as { accountType?: string } | undefined
-  )?.accountType;
+    user?.role ||
+    user?.accountType ||
+    ""
+  ).toLowerCase();
 
   const isCustomer = accountType === "customer";
 
@@ -171,7 +188,7 @@ export default function CheckoutPage() {
     [],
   );
 
-  // Redirect guests to login.
+  // Redirect only when Better Auth confirms there is no session.
   useEffect(() => {
     if (sessionPending || session) return;
 
@@ -193,135 +210,139 @@ export default function CheckoutPage() {
     if (sessionPending || !session || !isCustomer) return;
 
     let cancelled = false;
-    let initialTimer: ReturnType<typeof setTimeout> | undefined;
     let verificationTimer: ReturnType<typeof setTimeout> | undefined;
 
     const initialize = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const paymentStatus = params.get("payment");
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const paymentStatus = params.get("payment");
 
-      if (paymentStatus === "success") {
-        const stripeSessionId = params.get("session_id");
+        if (paymentStatus === "success") {
+          const stripeSessionId = params.get("session_id");
 
-        if (!stripeSessionId) {
-          setCart(readCart());
-          setError(
-            "The Stripe payment reference is missing. Please check your orders before trying again.",
-          );
-        } else {
-          let verifiedOrder: CustomerOrder | null = null;
-          let verificationRequestFailed = false;
+          if (!stripeSessionId) {
+            setCart(readCart());
+            setError(
+              "The Stripe payment reference is missing. Please check your orders before trying again.",
+            );
+          } else {
+            let verifiedOrder: CustomerOrder | null = null;
+            let verificationRequestFailed = false;
 
-          // Verify payment with the backend.
-          for (let attempt = 0; attempt < 15; attempt++) {
+            for (let attempt = 0; attempt < 15; attempt++) {
+              if (cancelled) return;
+
+              try {
+                const response = await fetch(
+                  `${API_URL}/api/orders/my-orders`,
+                  {
+                    method: "GET",
+                    credentials: "include",
+                    cache: "no-store",
+                  },
+                );
+
+                if (response.status === 401) {
+                  router.replace(
+                    `/login?callbackURL=${encodeURIComponent("/checkout")}`,
+                  );
+                  return;
+                }
+
+                if (!response.ok) {
+                  verificationRequestFailed = true;
+                } else {
+                  const result =
+                    (await response.json()) as ApiResponse<
+                      CustomerOrder[]
+                    >;
+
+                  if (Array.isArray(result.data)) {
+                    verificationRequestFailed = false;
+
+                    verifiedOrder =
+                      result.data.find(
+                        (order) =>
+                          order.stripeSessionId === stripeSessionId &&
+                          order.paymentStatus === "paid" &&
+                          typeof order._id === "string",
+                      ) || null;
+
+                    if (verifiedOrder) break;
+                  } else {
+                    verificationRequestFailed = true;
+                  }
+                }
+              } catch {
+                verificationRequestFailed = true;
+              }
+
+              if (attempt < 14 && !cancelled) {
+                await new Promise<void>((resolve) => {
+                  verificationTimer = setTimeout(resolve, 2000);
+                });
+              }
+            }
+
             if (cancelled) return;
 
-            try {
-              const response = await fetch(
-                `${API_URL}/api/orders/my-orders`,
-                {
-                  method: "GET",
-                  credentials: "include",
-                  cache: "no-store",
-                },
+            if (verifiedOrder) {
+              clearCart();
+              setCart([]);
+              setOrderId(verifiedOrder._id);
+              setConfirmedPayment("online");
+            } else {
+              setCart(readCart());
+
+              setError(
+                verificationRequestFailed
+                  ? "We could not verify your payment with the server. Your cart is saved. Please check your orders before retrying."
+                  : "Your payment is not confirmed yet. Your cart is saved. Please check your orders shortly. Do not submit another payment until you confirm the order status.",
               );
-
-              if (response.status === 401) {
-                router.replace(
-                  `/login?callbackURL=${encodeURIComponent("/checkout")}`,
-                );
-                return;
-              }
-
-              if (!response.ok) {
-                verificationRequestFailed = true;
-              } else {
-                const result =
-                  (await response.json()) as ApiResponse<CustomerOrder[]>;
-
-                if (Array.isArray(result.data)) {
-                  verificationRequestFailed = false;
-
-                  verifiedOrder =
-                    result.data.find(
-                      (order) =>
-                        order.stripeSessionId === stripeSessionId &&
-                        order.paymentStatus === "paid" &&
-                        typeof order._id === "string",
-                    ) || null;
-
-                  if (verifiedOrder) break;
-                } else {
-                  verificationRequestFailed = true;
-                }
-              }
-            } catch {
-              verificationRequestFailed = true;
-            }
-
-            if (attempt < 14 && !cancelled) {
-              await new Promise<void>((resolve) => {
-                verificationTimer = setTimeout(resolve, 2000);
-              });
             }
           }
 
-          if (cancelled) return;
+          window.history.replaceState({}, "", "/checkout");
+        } else {
+          setCart(readCart());
 
-          if (verifiedOrder) {
-            clearCart();
-            setCart([]);
-            setOrderId(verifiedOrder._id);
-            setConfirmedPayment("online");
-          } else {
-            setCart(readCart());
-
+          if (paymentStatus === "failed") {
             setError(
-              verificationRequestFailed
-                ? "We could not verify your payment with the server. Your cart is saved. Please check your orders before retrying."
-                : "Your payment is not confirmed yet. Your cart is saved. Please check your orders shortly. Do not submit another payment until you confirm the order status.",
+              "Payment failed. Your cart is saved. You can try again.",
+            );
+          } else if (paymentStatus === "cancelled") {
+            setError(
+              "You cancelled the Stripe payment. Your cart is still saved.",
+            );
+          } else if (paymentStatus === "verification_failed") {
+            setError(
+              "We could not verify your payment. Your cart is saved. Please check your orders before retrying.",
             );
           }
+
+          if (paymentStatus) {
+            window.history.replaceState({}, "", "/checkout");
+          }
         }
-
-        window.history.replaceState({}, "", "/checkout");
-      } else {
-        setCart(readCart());
-
-        if (paymentStatus === "failed") {
-          setError(
-            "Payment failed. Your cart is saved. You can try again.",
-          );
-        } else if (paymentStatus === "cancelled") {
-          setError(
-            "You cancelled the Stripe payment. Your cart is still saved.",
-          );
-        } else if (paymentStatus === "verification_failed") {
-          setError(
-            "We could not verify your payment. Your cart is saved. Please check your orders before retrying.",
-          );
+      } catch {
+        if (!cancelled) {
+          setCart(readCart());
+          setError("Unable to initialize checkout. Please refresh and try again.");
         }
-
-        if (paymentStatus) {
-          window.history.replaceState({}, "", "/checkout");
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
         }
-      }
-
-      if (!cancelled) {
-        setLoading(false);
       }
     };
 
-    initialTimer = setTimeout(() => {
+    const initialTimer = setTimeout(() => {
       void initialize();
     }, 0);
 
     return () => {
       cancelled = true;
-
-      if (initialTimer) {
-        clearTimeout(initialTimer);
-      }
+      clearTimeout(initialTimer);
 
       if (verificationTimer) {
         clearTimeout(verificationTimer);
@@ -336,6 +357,11 @@ export default function CheckoutPage() {
     if (submitting) return;
 
     setError("");
+
+    if (!session || !isCustomer) {
+      setError("Your customer session could not be verified. Please refresh and sign in again.");
+      return;
+    }
 
     if (!cart.length) {
       setError("Your cart is empty. Add products before checkout.");
@@ -407,6 +433,12 @@ export default function CheckoutPage() {
         }>;
 
       if (!response.ok || !result.success || !result.data) {
+        if (response.status === 401) {
+          throw new Error(
+            "Your session could not be verified by the server. Please sign out and sign in again.",
+          );
+        }
+
         throw new Error(
           getErrorMessage(
             result,
@@ -416,7 +448,6 @@ export default function CheckoutPage() {
       }
 
       // Stripe: redirect to hosted Checkout.
-      // Keep the cart until backend verification succeeds.
       if (paymentMethod === "stripe") {
         const paymentUrl = result.data.paymentUrl;
 
@@ -471,7 +502,7 @@ export default function CheckoutPage() {
     }
   };
 
-  // Account access protection must come before loading.
+  // Account access protection.
   if (accessDenied) {
     return (
       <main className="flex min-h-[70vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
@@ -657,7 +688,6 @@ export default function CheckoutPage() {
           className="grid items-start gap-8 lg:grid-cols-[1fr_370px]"
         >
           <div className="space-y-6">
-            {/* Delivery information */}
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="mb-6 flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
@@ -788,7 +818,6 @@ export default function CheckoutPage() {
               </div>
             </section>
 
-            {/* Payment method */}
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5e9] text-[#397b3c]">
@@ -862,7 +891,6 @@ export default function CheckoutPage() {
               )}
             </section>
 
-            {/* Error message */}
             {error && (
               <div
                 role="alert"
@@ -874,7 +902,6 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          {/* Order summary */}
           <aside className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7 lg:sticky lg:top-6">
             <h2 className="text-lg font-bold text-[#202c20]">
               Order summary
