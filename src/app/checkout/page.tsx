@@ -17,6 +17,7 @@ import {
   Truck,
   CreditCard,
   AlertCircle,
+  Clock3,
 } from "lucide-react";
 
 const API_URL = (
@@ -35,8 +36,9 @@ type CartItem = {
   unit: string;
 };
 
-type PaymentMethod = "cod" | "sslcommerz";
-type PaymentResult = "cod" | "online";
+type PaymentMethod = "cod" | "stripe";
+type PaymentCurrency = "BDT" | "USD";
+type PaymentResult = "cod" | "online_pending";
 
 type DeliveryForm = {
   customerName: string;
@@ -108,6 +110,8 @@ export default function CheckoutPage() {
   const [form, setForm] = useState<DeliveryForm>(initialForm);
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("cod");
+  const [paymentCurrency, setPaymentCurrency] =
+    useState<PaymentCurrency>("BDT");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -116,7 +120,7 @@ export default function CheckoutPage() {
   const [confirmedPayment, setConfirmedPayment] =
     useState<PaymentResult>("cod");
 
-  // Redirect guests to login and preserve the intended destination.
+  // Redirect guests to login and preserve their intended destination.
   useEffect(() => {
     if (sessionPending || session) return;
 
@@ -133,8 +137,7 @@ export default function CheckoutPage() {
     );
   }, [session, sessionPending, router]);
 
-  // Initialize cart and process payment gateway callbacks.
-  // The timeout keeps state updates outside the synchronous effect body.
+  // Initialize cart and process Stripe return URLs.
   useEffect(() => {
     if (sessionPending || !session || !isCustomer) return;
 
@@ -143,15 +146,20 @@ export default function CheckoutPage() {
       const paymentStatus = params.get("payment");
 
       if (paymentStatus === "success") {
-        // The backend must verify payment before redirecting here.
         const returnedOrderId = params.get("orderId");
 
-        clearCart();
-        setCart([]);
-        setOrderId(returnedOrderId || "Payment verified");
-        setConfirmedPayment("online");
-
-        window.history.replaceState({}, "", "/checkout");
+        if (returnedOrderId) {
+          // A success redirect is not a substitute for webhook verification.
+          // Keep the cart until the server confirms the payment.
+          setCart(readCart());
+          setOrderId(returnedOrderId);
+          setConfirmedPayment("online_pending");
+        } else {
+          setCart(readCart());
+          setError(
+            "Payment returned without an order reference. Please contact support.",
+          );
+        }
       } else {
         setCart(readCart());
 
@@ -161,17 +169,17 @@ export default function CheckoutPage() {
           );
         } else if (paymentStatus === "cancelled") {
           setError(
-            "You cancelled the payment. Your cart is still saved.",
+            "You cancelled the payment. Your cart is still saved. Your order may remain pending until the server processes the cancellation or session expiry.",
           );
         } else if (paymentStatus === "verification_failed") {
           setError(
             "We could not verify your payment. Please contact support before placing another order.",
           );
         }
+      }
 
-        if (paymentStatus) {
-          window.history.replaceState({}, "", "/checkout");
-        }
+      if (paymentStatus) {
+        window.history.replaceState({}, "", "/checkout");
       }
 
       setLoading(false);
@@ -252,6 +260,8 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           ...form,
           paymentMethod,
+          paymentCurrency:
+            paymentMethod === "stripe" ? paymentCurrency : "BDT",
           items: cart.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
@@ -288,20 +298,34 @@ export default function CheckoutPage() {
           ? result.data._id
           : "";
 
-      if (paymentMethod === "sslcommerz") {
+      if (paymentMethod === "stripe") {
         const paymentUrl = result.data?.paymentUrl;
 
-        if (
-          typeof paymentUrl !== "string" ||
-          !/^https:\/\//i.test(paymentUrl)
-        ) {
+        if (typeof paymentUrl !== "string") {
           throw new Error(
-            "The payment gateway did not return a valid payment URL. Please contact support before retrying.",
+            "Stripe did not return a valid Checkout URL. Please contact support before retrying.",
           );
         }
 
-        // Keep the cart until the backend confirms successful payment.
-        window.location.assign(paymentUrl);
+        let checkoutURL: URL;
+
+        try {
+          checkoutURL = new URL(paymentUrl);
+        } catch {
+          throw new Error("Stripe returned an invalid Checkout URL.");
+        }
+
+        if (
+          checkoutURL.protocol !== "https:" ||
+          checkoutURL.hostname !== "checkout.stripe.com"
+        ) {
+          throw new Error(
+            "The payment URL is not a trusted Stripe Checkout address.",
+          );
+        }
+
+        // Keep the cart until payment is verified by the backend.
+        window.location.assign(checkoutURL.toString());
         return;
       }
 
@@ -311,7 +335,7 @@ export default function CheckoutPage() {
         );
       }
 
-      // Clear the cart only after successful COD order creation.
+      // COD order creation succeeded.
       clearCart();
       setCart([]);
       setOrderId(createdOrderId);
@@ -370,24 +394,39 @@ export default function CheckoutPage() {
   }
 
   if (orderId) {
+    const onlinePaymentPending =
+      confirmedPayment === "online_pending";
+
     return (
       <main className="flex min-h-[75vh] items-center justify-center bg-[#fafaf7] px-5 py-16">
         <div className="w-full max-w-lg rounded-3xl border border-gray-100 bg-white p-8 text-center shadow-sm sm:p-12">
-          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#edf5e9]">
-            <CheckCircle2 size={42} className="text-[#397b3c]" />
+          <div
+            className={`mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full ${
+              onlinePaymentPending ? "bg-amber-50" : "bg-[#edf5e9]"
+            }`}
+          >
+            {onlinePaymentPending ? (
+              <Clock3 size={42} className="text-amber-600" />
+            ) : (
+              <CheckCircle2 size={42} className="text-[#397b3c]" />
+            )}
           </div>
 
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#56834b]">
-            Order confirmed
+            {onlinePaymentPending
+              ? "Payment processing"
+              : "Order confirmed"}
           </p>
 
           <h1 className="mt-3 text-3xl font-bold text-[#202c20]">
-            Thank you for your order!
+            {onlinePaymentPending
+              ? "Your payment is being confirmed"
+              : "Thank you for your order!"}
           </h1>
 
           <p className="mt-4 text-sm leading-7 text-gray-500">
-            {confirmedPayment === "online"
-              ? "Your online payment has been verified. Your order is confirmed."
+            {onlinePaymentPending
+              ? "Stripe has returned you to GreenBasket. We are waiting for the server to confirm your payment. Please check your order status before attempting another payment."
               : "Your order has been placed successfully. You can pay when your groceries arrive."}
           </p>
 
@@ -399,10 +438,10 @@ export default function CheckoutPage() {
           </div>
 
           <div className="mt-4 flex items-center justify-center gap-2 text-sm font-medium text-[#397b3c]">
-            {confirmedPayment === "online" ? (
+            {onlinePaymentPending ? (
               <>
                 <CreditCard size={17} />
-                Paid online
+                Awaiting payment confirmation
               </>
             ) : (
               <>
@@ -417,7 +456,7 @@ export default function CheckoutPage() {
               href="/dashboard/orders"
               className="flex items-center justify-center gap-2 rounded-xl bg-[#397b3c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#2d6531]"
             >
-              Track your order
+              Check order status
               <ArrowRight size={17} />
             </Link>
 
@@ -667,10 +706,10 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   disabled={submitting}
-                  aria-pressed={paymentMethod === "sslcommerz"}
-                  onClick={() => setPaymentMethod("sslcommerz")}
+                  aria-pressed={paymentMethod === "stripe"}
+                  onClick={() => setPaymentMethod("stripe")}
                   className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                    paymentMethod === "sslcommerz"
+                    paymentMethod === "stripe"
                       ? "border-[#397b3c] bg-[#f5f9f1] ring-1 ring-[#397b3c]"
                       : "border-gray-200 hover:border-gray-300"
                   }`}
@@ -678,22 +717,50 @@ export default function CheckoutPage() {
                   <div className="flex items-center gap-2">
                     <CreditCard size={19} className="text-[#397b3c]" />
                     <span className="text-sm font-semibold text-[#202c20]">
-                      Online Payment
+                      Stripe Payment
                     </span>
                   </div>
 
                   <p className="mt-2 text-xs leading-5 text-gray-500">
-                    Pay securely through SSLCommerz.
+                    Pay securely through Stripe Checkout.
                   </p>
                 </button>
               </div>
 
-              {paymentMethod === "sslcommerz" && (
-                <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-                  You will be redirected to the secure payment gateway to
-                  complete your payment. Your cart will remain saved until
-                  payment is verified.
-                </p>
+              {paymentMethod === "stripe" && (
+                <div className="mt-5 space-y-3">
+                  <label
+                    htmlFor="paymentCurrency"
+                    className="block text-sm font-semibold text-[#202c20]"
+                  >
+                    Payment currency
+                  </label>
+
+                  <select
+                    id="paymentCurrency"
+                    value={paymentCurrency}
+                    onChange={(e) =>
+                      setPaymentCurrency(
+                        e.target.value as PaymentCurrency,
+                      )
+                    }
+                    disabled={submitting}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[#559253] focus:ring-2 focus:ring-[#559253]/10"
+                  >
+                    <option value="BDT">
+                      BDT (Bangladeshi Taka)
+                    </option>
+                    <option value="USD">
+                      USD (US Dollar)
+                    </option>
+                  </select>
+
+                  <p className="rounded-lg bg-[#f5f9f1] p-3 text-xs leading-5 text-[#397b3c]">
+                    You will be redirected to Stripe Checkout. Your
+                    products are priced in BDT. USD checkout uses the
+                    exchange rate configured on the server.
+                  </p>
+                </div>
               )}
             </section>
 
@@ -774,8 +841,9 @@ export default function CheckoutPage() {
               </div>
 
               <p className="text-[11px] leading-5 text-gray-400">
-                The server calculates the final product total using current
-                catalogue prices. Delivery charges are currently set to ৳0.
+                The server calculates the final product total using
+                current catalogue prices. Delivery charges are currently
+                set to ৳0. The displayed total is an estimate.
               </p>
             </div>
 
@@ -787,14 +855,14 @@ export default function CheckoutPage() {
               {submitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  {paymentMethod === "sslcommerz"
-                    ? "Connecting to payment..."
+                  {paymentMethod === "stripe"
+                    ? "Connecting to Stripe..."
                     : "Placing your order..."}
                 </>
               ) : (
                 <>
-                  {paymentMethod === "sslcommerz"
-                    ? "Continue to payment"
+                  {paymentMethod === "stripe"
+                    ? "Continue to Stripe"
                     : "Place order"}
                   <ArrowRight size={17} />
                 </>
