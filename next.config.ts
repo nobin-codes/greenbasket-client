@@ -8,9 +8,9 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/auth/:path*",
+        source: "/api/:path*",
         destination:
-          "https://greenbasket-server-pi.vercel.app/api/auth/:path*",
+          "https://greenbasket-server-pi.vercel.app/api/:path*",
       },
     ];
   },
